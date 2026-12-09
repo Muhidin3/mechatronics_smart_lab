@@ -1,18 +1,75 @@
-import { DarkTheme, DefaultTheme, ThemeProvider } from 'expo-router';
+import { QueryClientProvider } from '@tanstack/react-query';
+import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useColorScheme } from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import { useEffect, useRef } from 'react';
+import { AppState, useColorScheme, View } from 'react-native';
 
-import { AnimatedSplashOverlay } from '@/components/animated-icon';
-import AppTabs from '@/components/app-tabs';
+import { OfflineBanner } from '@/components/OfflineBanner';
+import { markActive } from '@/features/auth/idle';
+import { useSessionStore } from '@/features/auth/session-store';
+import { useIdleSignOut } from '@/features/auth/use-idle-sign-out';
+import { queryClient } from '@/lib/query';
+import { flushScanLog } from '@/lib/scan-log';
 
-SplashScreen.preventAutoHideAsync();
+SplashScreen.preventAutoHideAsync().catch(() => {});
 
-export default function TabLayout() {
-  const colorScheme = useColorScheme();
+export default function RootLayout() {
+  const scheme = useColorScheme();
+  const ready = useSessionStore((s) => s.ready);
+  const role = useSessionStore((s) => s.session?.user.role);
+  const load = useSessionStore((s) => s.load);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (ready) SplashScreen.hideAsync().catch(() => {});
+  }, [ready]);
+
+  useIdleSignOut(role === 'ASSISTANT');
+
+  // After any sign-out (button, idle timeout, expired token) go back to the login screen
+  // explicitly, so no screen of the previous role can stay visible.
+  const prevRole = useRef(role);
+  useEffect(() => {
+    if (prevRole.current && !role) router.replace('/');
+    prevRole.current = role;
+  }, [role]);
+
+  // Send buffered scan logs when the assistant leaves the app.
+  useEffect(() => {
+    if (role !== 'ASSISTANT') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') void flushScanLog();
+    });
+    return () => sub.remove();
+  }, [role]);
+
+  if (!ready) return null;
+
   return (
-    <ThemeProvider value={colorScheme === 'dark' ? DarkTheme : DefaultTheme}>
-      <AnimatedSplashOverlay />
-      <AppTabs />
-    </ThemeProvider>
+    <QueryClientProvider client={queryClient}>
+      <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
+        <StatusBar style="auto" />
+        {/* Any touch counts as activity for the idle sign-out. */}
+        <View style={{ flex: 1 }} onTouchStart={() => markActive()}>
+          <OfflineBanner />
+          {/* Each role only sees its own screens; signing in or out switches groups automatically. */}
+          <Stack screenOptions={{ headerShown: false }}>
+            <Stack.Protected guard={!role}>
+              <Stack.Screen name="(auth)" />
+            </Stack.Protected>
+            <Stack.Protected guard={role === 'ASSISTANT'}>
+              <Stack.Screen name="(assistant)" />
+            </Stack.Protected>
+            <Stack.Protected guard={role === 'STUDENT'}>
+              <Stack.Screen name="(student)" />
+            </Stack.Protected>
+          </Stack>
+        </View>
+      </ThemeProvider>
+    </QueryClientProvider>
   );
 }

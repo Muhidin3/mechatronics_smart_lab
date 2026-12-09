@@ -1,56 +1,103 @@
-# Welcome to your Expo app 👋
+# SmartLab mobile app
 
-This is an [Expo](https://expo.dev) project created with [`create-expo-app`](https://www.npmjs.com/package/create-expo-app).
+React Native (Expo SDK 58) app for the SmartLab lending system. The design is described in
+[../SmartLab_Mobile_App_Architecture.md](../SmartLab_Mobile_App_Architecture.md).
 
-## Get started
-
-1. Install dependencies
-
-   ```bash
-   npm install
-   ```
-
-2. Start the app
-
-   ```bash
-   npx expo start
-   ```
-
-In the output, you'll find options to open the app in a
-
-- [development build](https://docs.expo.dev/develop/development-builds/introduction/)
-- [Android emulator](https://docs.expo.dev/workflow/android-studio-emulator/)
-- [iOS simulator](https://docs.expo.dev/workflow/ios-simulator/)
-- [Expo Go](https://expo.dev/go), a limited sandbox for trying out app development with Expo
-
-You can start developing by editing the files inside the **src/app** directory. This project uses [file-based routing](https://docs.expo.dev/router/introduction).
-
-## Get a fresh project
-
-When you're ready, run:
+## Run it
 
 ```bash
-npm run reset-project
+npm install
+npx expo start
 ```
 
-This command will move the starter code to the **example** directory and create a blank **src/app** directory where you can start developing.
+Install **Expo Go** on an Android phone, scan the QR code shown in the terminal, and the app opens.
+Phone and computer must be on the same Wi-Fi (or run `npx expo start --tunnel`).
 
-### Other setup steps
+## Demo mode (no server yet)
 
-- To set up ESLint for linting, run `npx expo lint`, or follow our guide on ["Using ESLint and Prettier"](https://docs.expo.dev/guides/using-eslint/)
-- If you'd like to set up unit testing, follow our guide on ["Unit Testing with Jest"](https://docs.expo.dev/develop/unit-testing/)
-- Learn more about the TypeScript setup in this template in our guide on ["Using TypeScript"](https://docs.expo.dev/guides/typescript/)
+If `EXPO_PUBLIC_API_URL` is not set, the app uses a built-in mock server ([src/api/mock-api.ts](src/api/mock-api.ts))
+that applies the same lending rules the real server must apply. Data resets when the app reloads.
 
-## Learn more
+| Who | Sign in with |
+|---|---|
+| Lab assistant | `assistant@aau.edu.et` / `smartlab` |
+| Student | `abebe.kebede@aau.edu.et` (or `hana.tesfaye@aau.edu.et`, `dawit.alemu@aau.edu.et`), code `123456` |
 
-To learn more about developing your project with Expo, look at the following resources:
+Demo codes to try (type them with **Type code instead**, or make QR codes from them with any QR generator):
 
-- [Expo documentation](https://docs.expo.dev/): Learn fundamentals, or go into advanced topics with our [guides](https://docs.expo.dev/guides).
-- [Learn Expo tutorial](https://docs.expo.dev/tutorial/introduction/): Follow a step-by-step tutorial where you'll create a project that runs on Android, iOS, and the web.
+| Code | What it is |
+|---|---|
+| `UGR/1234/15` | Abebe: can borrow |
+| `UGR/2345/15` | Hana: **blocked**, has an overdue Arduino + 5 LEDs |
+| `UGR/7777/15` | Not registered → registration flow |
+| `SL:ITEM:ARD-0002` … `ARD-0005` | Arduino Uno units (`ARD-0001` is on loan) |
+| `SL:ITEM:ESP32-0001` … `ESP32-0004` | ESP32 boards |
+| `SL:ITEM:US-0001` … `US-0003` | Ultrasonic sensors |
+| `SL:ITEM:MM-0001`, `MM-0002` | Multimeters |
 
-## Join the community
+Small items (LEDs, jumper wires, resistors, buttons, breadboards) are added from **+ Add small items** in the cart.
 
-Join our community of developers creating universal apps.
+## Connect the real server
 
-- [Expo on GitHub](https://github.com/expo/expo): View our open source platform and contribute.
-- [Discord community](https://chat.expo.dev): Chat with Expo users and ask questions.
+Create `.env.local`:
+
+```
+EXPO_PUBLIC_API_URL=https://your-server.example.com
+```
+
+The app calls `<url>/api/v1/...` as listed in section 9 of the architecture document. Response shapes are
+checked with the zod schemas in [src/api/types.ts](src/api/types.ts).
+
+The app also uses these endpoints, which are not in the architecture document's table yet:
+
+| Method | Path | Role | Purpose |
+|---|---|---|---|
+| GET | `/item-types/{id}` | any | One item type with `units` (labelled units and status) and `holders` (who has it, due time). **Send `holders: []` to students.** |
+| POST | `/scan-events` | assistant | Body `{ events: [{ at, screen, source: "camera" \| "manual", kind }] }`. Used to measure the 90% scan success target; the app retries failed sends and never blocks on them. |
+
+`POST /loans/{id}/returns` lines may carry an optional `note` (damage description, only sent with `condition: "DAMAGED"`),
+and loan lines may return it as `note`.
+
+## Security behaviour
+
+- Assistant mode signs out after **30 minutes without a touch**, also if the app was closed and reopened later.
+- An expired session (refresh token rejected) signs out with a message on the login screen.
+
+## Item label format
+
+Item QR labels must contain `SL:ITEM:<ASSET-TAG>`, for example `SL:ITEM:ESP32-0007`.
+
+## Before the pilot: AAU ID card format
+
+The exact text inside the AAU ID card QR code is not confirmed yet. Scan 10–20 real cards, then update
+`STUDENT_PATTERNS` in [src/scanner/parse-qr.ts](src/scanner/parse-qr.ts) and set `ACCEPT_UNRECOGNISED_AS_STUDENT` to `false`.
+
+## Checks
+
+```bash
+npm test             # unit tests + smoke tests that click through the whole app (assistant and student)
+npm run typecheck
+npm run lint
+```
+
+## Build an APK for the lab phone
+
+```bash
+npx eas-cli@latest login
+npx eas-cli@latest build -p android --profile preview
+```
+
+[eas.json](eas.json) already has a `preview` profile that builds an installable APK. The first build asks to link
+the project to an Expo account.
+
+## Code map
+
+```
+src/app/(auth)        login, student email code
+src/app/(assistant)   counter (checkout, return, register), loans, items, account
+src/app/(student)     my items, availability, profile
+src/api               API interface, HTTP client, mock server, shared types
+src/scanner           camera view, QR parsing, scan debounce
+src/features          checkout cart store, return draft, student scan hook, session store
+src/components        UI building blocks, loan card, catalog list
+```
