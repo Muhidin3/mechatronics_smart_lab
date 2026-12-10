@@ -10,7 +10,7 @@ export default function CheckoutScanStudent() {
   const start = useCart((s) => s.start);
   const { state, onScan, pending } = useStudentScan((lookup) => {
     if (lookup.canBorrow) {
-      start(lookup.student);
+      start(lookup.student, lookup.pendingRequest);
       router.replace('/counter/cart');
     }
   });

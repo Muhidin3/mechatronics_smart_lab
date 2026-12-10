@@ -1,9 +1,10 @@
 import { useQuery } from '@tanstack/react-query';
 import { Stack } from 'expo-router';
+import { ReactNode } from 'react';
 import { RefreshControl, ScrollView, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
-import { api, isOverdue, ItemStatus } from '@/api';
+import { api, isOverdue, ItemStatus, ItemTypeDetail } from '@/api';
 import { availabilityBadge } from '@/components/CatalogList';
 import { QueryStatus } from '@/components/QueryStatus';
 import { Badge, Card, Loading, Row, Text } from '@/components/ui';
@@ -21,8 +22,17 @@ const statusBadge: Record<ItemStatus, { label: string; tone: 'success' | 'warnin
 /**
  * One item type: counts, each labelled unit and its status, and (staff only) who holds it.
  * `showHolders` is only a display switch; the server never sends holders to students.
+ * `actions` renders extra controls (such as the student's borrow request) under the summary.
  */
-export function ItemTypeDetailView({ id, showHolders }: { id: string | undefined; showHolders: boolean }) {
+export function ItemTypeDetailView({
+  id,
+  showHolders,
+  actions,
+}: {
+  id: string | undefined;
+  showHolders: boolean;
+  actions?: (type: ItemTypeDetail) => ReactNode;
+}) {
   const c = useColors();
   const detail = useQuery({
     queryKey: qk.itemType(id ?? ''),
@@ -60,6 +70,8 @@ export function ItemTypeDetailView({ id, showHolders }: { id: string | undefined
                   {t.tracked ? ' · each unit has a QR label' : ' · lent by quantity'}
                 </Text>
               </Card>
+
+              {actions?.(t)}
 
               {showHolders ? (
                 <>
