@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { api, errorMessage } from '@/api';
+import { RequestChecklist } from '@/components/RequestChecklist';
 import { Banner, Button, Card, Row, Screen, Stepper, Text } from '@/components/ui';
 import { cartLineCount, useCart } from '@/features/checkout/cart-store';
 import { feedback } from '@/lib/feedback';
@@ -65,6 +66,8 @@ export default function CartScreen() {
         <Text variant="title">{cart.student.fullName}</Text>
         <Text variant="muted">{cart.student.fileNumber} · check the photo on the card</Text>
       </Card>
+
+      <RequestChecklist />
 
       <ScannerView
         screen="checkout-item"

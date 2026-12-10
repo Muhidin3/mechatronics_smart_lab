@@ -73,6 +73,21 @@ describe('app smoke test', () => {
     await screen.findByText('Register student', {}, wait);
     await screen.findByText('1 overdue loan', {}, wait);
 
+    // Dawit's request from the app: counter banner, then a checklist when his ID card is scanned
+    await screen.findByText('1 pending request', {}, wait);
+    fireEvent.press(screen.getByText('Checkout'));
+    await screen.findByText('Camera access is needed to scan QR codes', {}, wait);
+    await typeCode('UGR/3456/14');
+    await screen.findByText('Requested in the app', {}, wait);
+    await typeCode('ARD-0002');
+    await screen.findByText('Added Arduino Uno R3 ARD-0002', {}, wait);
+    await screen.findByText(/^. Arduino Uno R3 × 1$/, {}, wait);
+    fireEvent.press(await screen.findByRole('button', { name: 'Add 2' }, wait));
+    fireEvent.press(await screen.findByRole('button', { name: 'Add 1' }, wait));
+    await screen.findByText('All in cart', {}, wait);
+    fireEvent.press(button('Cancel checkout'));
+    await screen.findByText('Register student', {}, wait);
+
     // Blocked student
     fireEvent.press(screen.getByText('Checkout'));
     await screen.findByText('Camera access is needed to scan QR codes', {}, wait);
@@ -134,6 +149,11 @@ describe('app smoke test', () => {
     await go('/loans');
     await screen.findAllByText('UGR/1234/15', {}, wait);
 
+    // Requests tab lists Dawit's pending request
+    await go('/requests');
+    await screen.findByText('Dawit Alemu', {}, wait);
+    await screen.findByText('Jumper wires M-M (pack of 10) × 2', {}, wait);
+
     // Register a new student
     await go('/counter');
     fireEvent.press(await screen.findByText('Register student', {}, wait));
@@ -176,6 +196,20 @@ describe('app smoke test', () => {
     await screen.findByText('Units', {}, wait);
     // Students never see who has an item.
     expect(screen.queryByText('Borrowed by')).toBeNull();
+
+    // Pick two items, set a quantity, review. Abebe still has the ESP32 from the assistant flow,
+    // so the review screen explains why he cannot send it.
+    fireEvent.press(button('Add to request'));
+    await screen.findByRole('button', { name: 'Remove from request' }, wait);
+    await go('/availability');
+    fireEvent.press(await screen.findByLabelText('Add LED 5 mm red to request', {}, wait));
+    fireEvent.press(await screen.findByRole('button', { name: 'Review request · 2 items' }, wait));
+    await screen.findByText('Summary', {}, wait);
+    fireEvent.press(screen.getAllByLabelText('Increase')[1]);
+    await screen.findByText('2 items · 3 pieces in total', {}, wait);
+    await screen.findByText('Return the items you have borrowed before requesting more.', {}, wait);
+    fireEvent.press(screen.getAllByRole('button', { name: 'Remove' })[0]);
+    await screen.findByText('1 item · 2 pieces in total', {}, wait);
 
     await go('/profile');
     fireEvent.press(await screen.findByRole('button', { name: 'Sign out' }, wait));

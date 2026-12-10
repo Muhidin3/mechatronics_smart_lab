@@ -17,6 +17,10 @@ export default function AssistantTabs() {
         <NativeTabs.Trigger.Label>Loans</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="list.bullet.clipboard" md="assignment" />
       </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="requests">
+        <NativeTabs.Trigger.Label>Requests</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="tray.full" md="inbox" />
+      </NativeTabs.Trigger>
       <NativeTabs.Trigger name="items">
         <NativeTabs.Trigger.Label>Items</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="shippingbox" md="inventory_2" />

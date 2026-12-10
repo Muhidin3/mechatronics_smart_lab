@@ -2,7 +2,7 @@ import { sessionStore } from '@/features/auth/session-store';
 
 import { SmartLabApi } from './api';
 import { ApiError } from './errors';
-import { Holder, Item, ItemType, Loan, LoanLine, Role, ScanEvent, Session, Student } from './types';
+import { BorrowRequest, Holder, StaffBorrowRequest, Item, ItemType, Loan, LoanLine, Role, ScanEvent, Session, Student } from './types';
 
 /**
  * In-memory stand-in for the SmartLab server, so the app can be built and demoed before the
@@ -21,12 +21,14 @@ export const UNIVERSITY_EMAIL_DOMAIN = 'aau.edu.et';
 type ItemTypeRow = Omit<ItemType, 'availableQty' | 'totalQty'> & { stockQty: number };
 type ItemRow = Omit<Item, 'typeName'>;
 type LoanRow = Omit<Loan, 'student'> & { studentId: string };
+type BorrowRequestRow = BorrowRequest & { studentId: string };
 
 type Db = {
   students: Student[];
   itemTypes: ItemTypeRow[];
   items: ItemRow[];
   loans: LoanRow[];
+  borrowRequests: BorrowRequestRow[];
   idempotency: Map<string, unknown>;
   scanEvents: ScanEvent[];
   seq: number;
@@ -85,7 +87,22 @@ export function seedDb(now = new Date()): Db {
     },
   ];
 
-  return { students, itemTypes, items, loans, idempotency: new Map(), scanEvents: [], seq: 100 };
+    // Dawit is waiting at the counter with a request.
+  const borrowRequests: BorrowRequestRow[] = [
+    {
+      id: 'req-1',
+      studentId: 'stu-3',
+      status: 'PENDING',
+      createdAt: hoursFrom(now, -0.5),
+      lines: [
+        { itemTypeId: 'arduino-uno', name: 'Arduino Uno R3', qty: 1 },
+        { itemTypeId: 'breadboard', name: 'Breadboard 830 points', qty: 1 },
+        { itemTypeId: 'jumper-mm', name: 'Jumper wires M-M (pack of 10)', qty: 2 },
+      ],
+    },
+  ];
+
+  return { students, itemTypes, items, loans, borrowRequests, idempotency: new Map(), scanEvents: [], seq: 100 };
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -112,6 +129,21 @@ export function createMockApi(options: {
   const toLoan = (row: LoanRow): Loan => {
     const { studentId, ...rest } = row;
     return clone({ ...rest, student: studentById(studentId) });
+  };
+  const toRequest = ({ studentId: _s, ...rest }: BorrowRequestRow): BorrowRequest => clone(rest);
+  const toStaffRequest = (row: BorrowRequestRow): StaffBorrowRequest => ({
+    ...toRequest(row),
+    student: clone(studentById(row.studentId)),
+  });
+  const requireStaff = () => {
+    if (getRole() !== 'ASSISTANT') throw new ApiError('FORBIDDEN', 'Staff only');
+  };
+  const pendingRequestOf = (studentId: string) =>
+    db.borrowRequests.find((r) => r.studentId === studentId && r.status === 'PENDING');
+  const currentStudentId = () => {
+    const userId = getUserId();
+    if (!userId || getRole() !== 'STUDENT') throw new ApiError('FORBIDDEN', 'Students only');
+    return userId;
   };
   const toItem = (row: ItemRow): Item => ({ ...clone(row), typeName: typeById(row.itemTypeId)!.name });
 
@@ -169,7 +201,13 @@ export function createMockApi(options: {
       const s = db.students.find((x) => x.fileNumber === fileNumber.trim());
       if (!s) throw new ApiError('STUDENT_NOT_FOUND', 'Student not found', { fileNumber });
       const open = openLoanOf(s.id);
-      return { student: clone(s), openLoan: open ? toLoan(open) : null, canBorrow: !open };
+      const pending = pendingRequestOf(s.id);
+      return {
+        student: clone(s),
+        openLoan: open ? toLoan(open) : null,
+        canBorrow: !open,
+        pendingRequest: pending ? toRequest(pending) : null,
+      };
     },
 
     async registerStudent(input) {
@@ -259,6 +297,10 @@ export function createMockApi(options: {
           lines,
         };
         db.loans.push(row);
+        // The assistant fills the request at the counter (possibly with changes), so the loan completes it.
+        for (const r of db.borrowRequests) {
+          if (r.studentId === student.id && r.status === 'PENDING') r.status = 'FULFILLED';
+        }
         return toLoan(row);
       });
     },
@@ -345,6 +387,26 @@ export function createMockApi(options: {
       return { ...summarize(t), units, holders };
     },
 
+    async listBorrowRequests({ status }) {
+      await delay();
+      requireStaff();
+      return db.borrowRequests
+        .filter((r) => !status || r.status === status)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map(toStaffRequest);
+    },
+
+    async declineBorrowRequest(id, note) {
+      await delay();
+      requireStaff();
+      const row = db.borrowRequests.find((r) => r.id === id);
+      if (!row) throw new ApiError('VALIDATION_ERROR', 'Request not found');
+      if (row.status !== 'PENDING') throw new ApiError('VALIDATION_ERROR', 'Request is no longer pending');
+      row.status = 'DECLINED';
+      row.note = note?.trim().slice(0, 300) || null;
+      return toStaffRequest(row);
+    },
+
     async logScanEvents(events) {
       await delay();
       if (getRole() !== 'ASSISTANT') throw new ApiError('FORBIDDEN', 'Staff only');
@@ -359,6 +421,59 @@ export function createMockApi(options: {
         .filter((l) => l.studentId === userId)
         .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
         .map(toLoan);
+    },
+
+    async myBorrowRequests() {
+      await delay();
+      const studentId = currentStudentId();
+      return db.borrowRequests
+        .filter((r) => r.studentId === studentId)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+        .map(toRequest);
+    },
+
+    createBorrowRequest(input, key) {
+      return idempotent(`request:${key}`, () => {
+        const studentId = currentStudentId();
+        // Same lending rule as checkout: nothing new until everything borrowed is returned.
+        if (openLoanOf(studentId)) throw new ApiError('STUDENT_HAS_OPEN_LOAN', 'Student has unreturned items');
+        if (pendingRequestOf(studentId)) {
+          throw new ApiError('REQUEST_ALREADY_PENDING', 'Request already pending');
+        }
+        if (input.lines.length === 0) throw new ApiError('VALIDATION_ERROR', 'No items in request');
+        const seen = new Set<string>();
+        const lines = input.lines.map((line) => {
+          const type = typeById(line.itemTypeId);
+          if (!type) throw new ApiError('ITEM_NOT_FOUND', 'Item type not found');
+          if (seen.has(type.id)) throw new ApiError('VALIDATION_ERROR', 'Item listed twice', { itemTypeId: type.id });
+          seen.add(type.id);
+          if (!Number.isInteger(line.qty) || line.qty <= 0) throw new ApiError('VALIDATION_ERROR', 'Bad quantity');
+          const available = summarize(type).availableQty;
+          if (line.qty > available) {
+            throw new ApiError('INSUFFICIENT_STOCK', 'Not enough stock', { itemTypeId: type.id, available });
+          }
+          return { itemTypeId: type.id, name: type.name, qty: line.qty };
+        });
+        const row: BorrowRequestRow = {
+          id: nextId('req'),
+          studentId,
+          status: 'PENDING',
+          createdAt: now().toISOString(),
+          lines,
+        };
+        db.borrowRequests.push(row);
+        return toRequest(row);
+      });
+    },
+
+    async cancelBorrowRequest(id) {
+      await delay();
+      const studentId = currentStudentId();
+      const row = db.borrowRequests.find((r) => r.id === id && r.studentId === studentId);
+      if (!row) throw new ApiError('VALIDATION_ERROR', 'Request not found');
+      if (row.status !== 'PENDING') throw new ApiError('VALIDATION_ERROR', 'Request is no longer pending');
+      row.status = 'CANCELLED';
+      return toRequest(row);
     },
   };
 }

@@ -110,10 +110,41 @@ export const ItemTypeDetailSchema = ItemTypeSchema.extend({
 });
 export type ItemTypeDetail = z.infer<typeof ItemTypeDetailSchema>;
 
+/**
+ * A student's request to borrow several items. It does not reserve stock: the lab assistant
+ * hands the items out at the counter and the server then marks the request FULFILLED.
+ * A student has at most one PENDING request.
+ */
+export const BorrowRequestStatusSchema = z.enum(['PENDING', 'FULFILLED', 'DECLINED', 'CANCELLED']);
+export type BorrowRequestStatus = z.infer<typeof BorrowRequestStatusSchema>;
+
+export const BorrowRequestLineSchema = z.object({
+  itemTypeId: z.string(),
+  name: z.string(),
+  qty: z.number().int(),
+});
+export type BorrowRequestLine = z.infer<typeof BorrowRequestLineSchema>;
+
+export const BorrowRequestSchema = z.object({
+  id: z.string(),
+  status: BorrowRequestStatusSchema,
+  createdAt: z.string(),
+  lines: z.array(BorrowRequestLineSchema),
+  /** Why the lab assistant declined it, shown to the student. */
+  note: z.string().nullable().optional(),
+});
+export type BorrowRequest = z.infer<typeof BorrowRequestSchema>;
+
+/** What lab assistants see: the request with the student who made it. */
+export const StaffBorrowRequestSchema = BorrowRequestSchema.extend({ student: StudentSchema });
+export type StaffBorrowRequest = z.infer<typeof StaffBorrowRequestSchema>;
+
 export const StudentLookupSchema = z.object({
   student: StudentSchema,
   openLoan: LoanSchema.nullable(),
   canBorrow: z.boolean(),
+  /** The student's PENDING borrow request, if any. Optional so older servers still parse. */
+  pendingRequest: BorrowRequestSchema.nullable().optional(),
 });
 export type StudentLookup = z.infer<typeof StudentLookupSchema>;
 
@@ -124,6 +155,8 @@ export const ReturnResultSchema = z.object({
 export type ReturnResult = z.infer<typeof ReturnResultSchema>;
 
 // ---- Request bodies ----
+
+export type CreateBorrowRequestInput = { lines: { itemTypeId: string; qty: number }[] };
 
 export type RegisterStudentInput = {
   fileNumber: string;

@@ -29,6 +29,7 @@ Demo codes to try (type them with **Type code instead**, or make QR codes from t
 |---|---|
 | `UGR/1234/15` | Abebe: can borrow |
 | `UGR/2345/15` | Hana: **blocked**, has an overdue Arduino + 5 LEDs |
+| `UGR/3456/14` | Dawit: has a pending request from the app (Arduino, breadboard, 2 jumper packs) |
 | `UGR/7777/15` | Not registered → registration flow |
 | `SL:ITEM:ARD-0002` … `ARD-0005` | Arduino Uno units (`ARD-0001` is on loan) |
 | `SL:ITEM:ESP32-0001` … `ESP32-0004` | ESP32 boards |
@@ -54,6 +55,14 @@ The app also uses these endpoints, which are not in the architecture document's 
 |---|---|---|---|
 | GET | `/item-types/{id}` | any | One item type with `units` (labelled units and status) and `holders` (who has it, due time). **Send `holders: []` to students.** |
 | POST | `/scan-events` | assistant | Body `{ events: [{ at, screen, source: "camera" \| "manual", kind }] }`. Used to measure the 90% scan success target; the app retries failed sends and never blocks on them. |
+| GET | `/me/borrow-requests` | student | The student's borrow requests, newest first: `[{ id, status, createdAt, lines: [{ itemTypeId, name, qty }] }]`, status `PENDING` \| `FULFILLED` \| `DECLINED` \| `CANCELLED`. |
+| POST | `/me/borrow-requests` | student | Body `{ lines: [{ itemTypeId, qty }] }`, with `Idempotency-Key`. Reserves nothing. All-or-nothing: reject with `STUDENT_HAS_OPEN_LOAN`, `REQUEST_ALREADY_PENDING` (one pending request per student), `INSUFFICIENT_STOCK` (a line asks for more than available) or `VALIDATION_ERROR` (no lines, an item type listed twice, quantity < 1). |
+| POST | `/me/borrow-requests/{id}/cancel` | student | Cancels a `PENDING` request; returns it. |
+| GET | `/borrow-requests?status=PENDING` | assistant | Requests oldest first, each with `student` (same shape as in loans). Polled every 30 s by the Requests tab and the Counter screen. |
+| POST | `/borrow-requests/{id}/decline` | assistant | Body `{ note? }` (max 300 characters, shown to the student). Only for `PENDING`; returns the request with `note`. |
+
+`GET /students/by-file/{fileNumber}` may also return `pendingRequest` (the student's `PENDING` request or `null`); checkout shows it as a checklist.
+When a loan is created for a student, mark their `PENDING` request `FULFILLED` (the assistant may hand out a different selection).
 
 `POST /loans/{id}/returns` lines may carry an optional `note` (damage description, only sent with `condition: "DAMAGED"`),
 and loan lines may return it as `note`.
