@@ -3,7 +3,7 @@ import { randomUUID } from 'expo-crypto';
 import { create } from 'zustand';
 import { createJSONStorage, persist } from 'zustand/middleware';
 
-import type { CreateLoanInput, Item, ItemType, Student } from '@/api/types';
+import type { BorrowRequest, CreateLoanInput, Item, ItemType, Student } from '@/api/types';
 
 export type BulkLine = { itemTypeId: string; name: string; qty: number; availableQty: number };
 
@@ -11,6 +11,8 @@ type CartState = {
   student: Student | null;
   /** When the ID card was scanned (for the 60-second checkout target). */
   startedAt: string | null;
+  /** What the student asked for in the app, if they have a pending request. Shown as a checklist. */
+  request: BorrowRequest | null;
   items: Item[];
   bulk: BulkLine[];
   /**
@@ -21,7 +23,7 @@ type CartState = {
   /** Small item type ids, most recently lent first. Kept across checkouts to speed up the picker. */
   recentSmall: string[];
 
-  start: (student: Student) => void;
+  start: (student: Student, request?: BorrowRequest | null) => void;
   /** Call after a successful checkout. */
   rememberRecentSmall: () => void;
   addItem: (item: Item) => 'added' | 'duplicate';
@@ -35,6 +37,7 @@ const MAX_RECENT = 6;
 const empty = () => ({
   student: null,
   startedAt: null,
+  request: null as BorrowRequest | null,
   items: [] as Item[],
   bulk: [] as BulkLine[],
   idempotencyKey: randomUUID(),
@@ -48,7 +51,8 @@ export const useCart = create<CartState>()(
       recentSmall: [],
 
       // `empty()` leaves `recentSmall` alone, so it survives reset and new checkouts.
-      start: (student) => set({ ...empty(), student, startedAt: new Date().toISOString() }),
+      start: (student, request = null) =>
+        set({ ...empty(), student, request, startedAt: new Date().toISOString() }),
 
       rememberRecentSmall: () =>
         set((s) => {
@@ -86,9 +90,10 @@ export const useCart = create<CartState>()(
     {
       name: 'smartlab.checkout-cart',
       storage: createJSONStorage(() => AsyncStorage),
-      partialize: ({ student, startedAt, items, bulk, idempotencyKey, recentSmall }) => ({
+      partialize: ({ student, startedAt, request, items, bulk, idempotencyKey, recentSmall }) => ({
         student,
         startedAt,
+        request,
         items,
         bulk,
         idempotencyKey,
@@ -128,4 +133,12 @@ export function buildLoanInput(
       ...s.bulk.map((b) => ({ itemTypeId: b.itemTypeId, qty: b.qty })),
     ],
   };
+}
+
+/** How many of a requested item type are in the cart (scanned units or small-item quantity). */
+export function qtyInCart(s: Pick<CartState, 'items' | 'bulk'>, itemTypeId: string): number {
+  return (
+    s.items.filter((i) => i.itemTypeId === itemTypeId).length +
+    (s.bulk.find((b) => b.itemTypeId === itemTypeId)?.qty ?? 0)
+  );
 }

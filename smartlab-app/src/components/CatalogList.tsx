@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { useMemo, useState } from 'react';
+import { ReactNode, useMemo, useState } from 'react';
 import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-native';
 
 import { api, ItemType } from '@/api';
@@ -18,8 +18,19 @@ export function availabilityBadge(t: ItemType) {
 /**
  * Searchable list of item types with live availability. Used by the Items tab and student Availability tab.
  * `detailPath` is the route of the detail screen in the current tab.
+ * `accessory` renders a control at the end of each row; `header` and `footer` sit above and below the list.
  */
-export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/availability/[id]' }) {
+export function CatalogList({
+  detailPath,
+  accessory,
+  header,
+  footer,
+}: {
+  detailPath: '/items/[id]' | '/availability/[id]';
+  accessory?: (type: ItemType) => ReactNode;
+  header?: ReactNode;
+  footer?: ReactNode;
+}) {
   const c = useColors();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<string | undefined>();
@@ -68,6 +79,7 @@ export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/avai
           {categories.map((cat) => chip(cat, cat))}
         </ScrollView>
         <QueryStatus query={types} />
+        {header}
       </View>
       {types.isPending && !types.error ? (
         <Loading />
@@ -93,7 +105,10 @@ export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/avai
                       {t.category} · {t.totalQty} total{t.tracked ? '' : ' · lent by quantity'}
                     </Text>
                   </View>
-                  {availabilityBadge(t)}
+                  <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+                    {availabilityBadge(t)}
+                    {accessory?.(t)}
+                  </View>
                 </Row>
               </Card>
             </Pressable>
@@ -106,6 +121,7 @@ export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/avai
           </Text>
         </View>
       )}
+      {footer}
     </Screen>
   );
 }

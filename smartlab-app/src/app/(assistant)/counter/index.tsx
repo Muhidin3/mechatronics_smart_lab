@@ -22,6 +22,12 @@ function Action({ title, subtitle, onPress }: { title: string; subtitle: string;
 export default function CounterHome() {
   const cart = useCart();
   const overdue = useQuery({ queryKey: qk.loans(true), queryFn: () => api.listLoans({ overdueOnly: true }) });
+  const requests = useQuery({
+    queryKey: qk.requests,
+    queryFn: () => api.listBorrowRequests({ status: 'PENDING' }),
+    refetchInterval: 30_000,
+  });
+  const pendingCount = requests.data?.length ?? 0;
   const unfinished = cart.student && cartLineCount(cart) > 0;
 
   return (
@@ -33,6 +39,14 @@ export default function CounterHome() {
             <Button title="Discard" variant="secondary" onPress={cart.reset} style={{ flex: 1 }} />
           </View>
         </Banner>
+      ) : null}
+
+      {pendingCount > 0 ? (
+        <Pressable accessibilityRole="button" onPress={() => router.navigate('/requests')}>
+          <Banner tone="info" title={`${pendingCount} pending request${pendingCount === 1 ? '' : 's'}`}>
+            <Text variant="small">Students asked for items in the app. Tap to see them.</Text>
+          </Banner>
+        </Pressable>
       ) : null}
 
       <Action title="Checkout" subtitle="Scan the student's ID card, then the items" onPress={() => router.push('/counter/checkout')} />

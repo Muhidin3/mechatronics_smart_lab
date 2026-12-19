@@ -5,6 +5,7 @@ export default function AvailabilityStack() {
     <Stack>
       <Stack.Screen name="index" options={{ title: 'Availability' }} />
       <Stack.Screen name="[id]" options={{ title: 'Item' }} />
+      <Stack.Screen name="review" options={{ title: 'Your request' }} />
     </Stack>
   );
 }

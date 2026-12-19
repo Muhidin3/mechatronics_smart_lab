@@ -6,6 +6,7 @@ export type ApiErrorCode =
   | 'ITEM_NOT_AVAILABLE'
   | 'INSUFFICIENT_STOCK'
   | 'ITEM_NOT_IN_LOAN'
+  | 'REQUEST_ALREADY_PENDING'
   | 'VALIDATION_ERROR'
   | 'INVALID_CREDENTIALS'
   | 'INVALID_CODE'
@@ -34,6 +35,7 @@ const friendly: Record<ApiErrorCode, string> = {
   ITEM_NOT_AVAILABLE: 'This item is not available (already on loan, damaged or retired).',
   INSUFFICIENT_STOCK: 'Not enough of this item in stock.',
   ITEM_NOT_IN_LOAN: 'This item was not borrowed by this student.',
+  REQUEST_ALREADY_PENDING: 'You already have a pending request. Cancel it to make a new one.',
   VALIDATION_ERROR: 'Some information is missing or invalid.',
   INVALID_CREDENTIALS: 'Wrong email or password.',
   INVALID_CODE: 'That code is wrong or has expired.',

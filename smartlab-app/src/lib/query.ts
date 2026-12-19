@@ -20,6 +20,8 @@ export const qk = {
   loans: (overdueOnly: boolean) => ['loans', overdueOnly] as const,
   loansAll: ['loans'] as const,
   myLoans: ['my-loans'] as const,
+  myRequests: ['my-borrow-requests'] as const,
+  requests: ['borrow-requests'] as const,
   itemType: (id: string) => ['item-type', id] as const,
   itemTypeAll: ['item-type'] as const,
 };
@@ -30,5 +32,7 @@ export function invalidateLending() {
     queryClient.invalidateQueries({ queryKey: qk.itemTypesAll }),
     queryClient.invalidateQueries({ queryKey: qk.itemTypeAll }),
     queryClient.invalidateQueries({ queryKey: qk.loansAll }),
+    // A checkout completes the student's request.
+    queryClient.invalidateQueries({ queryKey: qk.requests }),
   ]);
 }

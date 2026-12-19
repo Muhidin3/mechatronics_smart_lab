@@ -5,12 +5,14 @@ import { sessionStore } from '@/features/auth/session-store';
 import { SmartLabApi } from './api';
 import { ApiError, ApiErrorCode } from './errors';
 import {
+  BorrowRequestSchema,
   ItemSchema,
   ItemTypeDetailSchema,
   ItemTypeSchema,
   LoanSchema,
   ReturnResultSchema,
   SessionSchema,
+  StaffBorrowRequestSchema,
   StudentLookupSchema,
   StudentSchema,
 } from './types';
@@ -136,6 +138,14 @@ export function createHttpApi(baseUrl: string): SmartLabApi {
         query: { status: 'OPEN', overdue: overdueOnly ? 'true' : undefined },
       }),
 
+    listBorrowRequests: ({ status }) =>
+      request('/borrow-requests', z.array(StaffBorrowRequestSchema), { query: { status } }),
+    declineBorrowRequest: (id, note) =>
+      request(`/borrow-requests/${encodeURIComponent(id)}/decline`, StaffBorrowRequestSchema, {
+        method: 'POST',
+        body: { note: note?.trim() || undefined },
+      }),
+
     logScanEvents: (events) => request('/scan-events', empty, { method: 'POST', body: { events } }),
 
     listItemTypes: ({ search, category }) =>
@@ -143,6 +153,11 @@ export function createHttpApi(baseUrl: string): SmartLabApi {
     getItemType: (id) => request(`/item-types/${encodeURIComponent(id)}`, ItemTypeDetailSchema),
 
     myLoans: () => request('/me/loans', z.array(LoanSchema)),
+    myBorrowRequests: () => request('/me/borrow-requests', z.array(BorrowRequestSchema)),
+    createBorrowRequest: (input, idempotencyKey) =>
+      request('/me/borrow-requests', BorrowRequestSchema, { method: 'POST', body: input, idempotencyKey }),
+    cancelBorrowRequest: (id) =>
+      request(`/me/borrow-requests/${encodeURIComponent(id)}/cancel`, BorrowRequestSchema, { method: 'POST' }),
   };
 }
 
