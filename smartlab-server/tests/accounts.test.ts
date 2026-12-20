@@ -1,28 +1,31 @@
+import http from "supertest";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { database } from "./db.js";
-import { build } from "./app.js";
-import { hashPassword } from "./auth.js";
+import { database } from "../src/db/db.ts";
+import { build } from "../src/app.ts";
+import { hashPassword } from "../src/security/credentials.ts";
 
 test("student signup and password recovery", async (t) => {
   const db = await database(null, "memory://");
-  const inbox = [];
+  const inbox: { to: string; subject: string; code: string }[] = [];
   const app = await build(db, async (to, subject, text) =>
     inbox.push({ to, subject, code: text.slice(0, 6) }),
   );
   t.after(async () => {
-    await app.close();
     await db.close();
   });
-  async function post(path, payload, status = 200, token) {
-    const res = await app.inject({
-      url: "/api/v1/" + path,
-      method: "POST",
-      payload,
-      headers: token ? { authorization: "Bearer " + token } : {},
-    });
-    assert.equal(res.statusCode, status, path + " " + res.body.slice(0, 100));
-    return res.json();
+  async function post(
+    path: string,
+    payload: object,
+    status = 200,
+    token?: string,
+  ) {
+    const res = await http(app)
+      .post("/api/v1/" + path)
+      .set(token ? { authorization: "Bearer " + token } : {})
+      .send(payload);
+    assert.equal(res.statusCode, status, path + " " + res.text.slice(0, 100));
+    return res.body;
   }
   const email = "new@aau.edu.et";
   const signup = {
@@ -67,12 +70,13 @@ test("student signup and password recovery", async (t) => {
   const student = await db.run((q) =>
     q.one("select * from students where email=$1", email),
   );
+  assert.ok(student);
   assert.equal(student.idNumber, "UGR/3290/12");
   assert.equal(student.fileNumber, "");
   await post("auth/forgot-password", { email });
   const reset = {
     email,
-    code: inbox.at(-1).code,
+    code: inbox.at(-1)!.code,
     password: "new example password",
   };
   await post("auth/reset-password", { ...reset, password: "short" }, 400);
@@ -107,7 +111,7 @@ test("student signup and password recovery", async (t) => {
   );
   assert.equal(enrolled.id, session.user.id);
   await post("auth/forgot-password", { email: staff.email });
-  const expired = { ...reset, email: staff.email, code: inbox.at(-1).code };
+  const expired = { ...reset, email: staff.email, code: inbox.at(-1)!.code };
   await db.run((q) =>
     q.one("update account_requests set issued=now()-interval '11 minutes'"),
   );
@@ -117,7 +121,7 @@ test("student signup and password recovery", async (t) => {
     await post("auth/reset-password", { ...expired, code: "000000" }, 401);
   await post(
     "auth/reset-password",
-    { ...expired, code: inbox.at(-1).code },
+    { ...expired, code: inbox.at(-1)!.code },
     401,
   );
 });

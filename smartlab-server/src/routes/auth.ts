@@ -1,17 +1,19 @@
-import { randomBytes, randomInt, scrypt, timingSafeEqual } from "node:crypto";
-import { promisify } from "node:util";
+import { randomInt, timingSafeEqual } from "node:crypto";
+import type { Express } from "express";
+import type { Database, Queries } from "../db/db.ts";
+import type { SendMail } from "../services/mail.ts";
+import { limitRequests, jsonBody } from "../http/security.ts";
+import {
+  token,
+  derive,
+  hashPassword,
+  codeHasher,
+  matches,
+} from "../security/credentials.ts";
 import { z } from "zod";
-import { digest, check, email, field } from "./common.js";
-
-const token = () => randomBytes(32).toString("hex");
-const derive = (password, salt) =>
-  promisify(scrypt)(password, salt, 64, { N: 32768, maxmem: 67108864 });
-export async function hashPassword(password) {
-  const salt = token();
-  return salt + "." + (await derive(password, salt)).toString("hex");
-}
-
-async function issue({ one }, id) {
+import { digest, check, email, field } from "../http/common.ts";
+type Purpose = "register" | "reset";
+async function issue({ one }: Queries, id: string) {
   const accessToken = token(),
     refreshToken = token();
   await one(
@@ -27,22 +29,23 @@ async function issue({ one }, id) {
   return { accessToken, refreshToken, user };
 }
 
-export function auth(app, db, send) {
-  const post = (path, fn) =>
+export function auth(app: Express, db: Database, send: SendMail) {
+  const hashCode = codeHasher(process.env);
+  const post = (path: string, fn: (body: unknown) => Promise<unknown>) =>
     app.post(
       "/api/v1/auth/" + path,
-      {
-        config: { rateLimit: { max: 20, timeWindow: "1 minute" } },
+      limitRequests(20),
+      jsonBody(8192),
+      async (req, res) => {
+        res.json(await fn(req.body));
       },
-      (req) => fn(req.body),
     );
-
   post("login", async (body) => {
     const input = z
       .strictObject({ email, password: z.string().min(1).max(256) })
       .parse(body);
     const user = await db.run((q) =>
-      q.one(
+      q.one<{ id: string; password: string }>(
         "select id,password from users where email=$1 and password is not null",
         input.email,
       ),
@@ -71,13 +74,13 @@ export function auth(app, db, send) {
   });
 
   async function requestAccountCode(
-    address,
-    purpose,
-    name = null,
-    idNumber = null,
+    address: string,
+    purpose: Purpose,
+    name: string | null = null,
+    idNumber: string | null = null,
   ) {
     const code = String(randomInt(100000, 1000000));
-    const hash = digest(code);
+    const hash = hashCode(address, purpose, code);
     const row = await db.run(async (q) => {
       await q.one(
         "delete from account_requests where issued <= now()-interval '10 minutes'",
@@ -149,7 +152,7 @@ export function auth(app, db, send) {
     return requestAccountCode(input.email, "reset");
   });
 
-  function completeAccount(purpose, body) {
+  function completeAccount(purpose: Purpose, body: unknown) {
     const input = z
       .strictObject({
         email,
@@ -163,13 +166,21 @@ export function auth(app, db, send) {
       .parse(body);
     return db
       .run(async (q) => {
-        const row = await q.one(
+        const row = await q.one<{
+          digest: string;
+          full_name: string | null;
+          student_id: string | null;
+        }>(
           `update account_requests set attempts=attempts+1 where email=$1 and purpose=$2
         and issued>now()-interval '10 minutes' and attempts<5 returning digest,full_name,student_id`,
           input.email,
           purpose,
         );
-        if (!row || row.digest !== digest(input.code)) return false;
+        if (
+          !row ||
+          !matches(row.digest, hashCode(input.email, purpose, input.code))
+        )
+          return false;
         const password = await hashPassword(input.password);
         await q.one(
           "delete from account_requests where email=$1 and purpose=$2",
@@ -214,7 +225,7 @@ export function auth(app, db, send) {
       on conflict(owner) do update set digest=$2,issued=now(),attempts=0
       where codes.issued < now()-interval '60 seconds' returning owner`,
         input.email,
-        digest(code),
+        hashCode(input.email, "login", code),
       ),
     );
     if (owner) {
@@ -229,10 +240,10 @@ export function auth(app, db, send) {
           q.one(
             "delete from codes where owner=$1 and digest=$2",
             owner.owner,
-            digest(code),
+            hashCode(input.email, "login", code),
           ),
         );
-        check(false, "UNKNOWN", 503);
+        console.error("Sign-in email delivery failed");
       }
     }
     return { ok: true };
@@ -243,12 +254,16 @@ export function auth(app, db, send) {
       .strictObject({ email, code: z.string().regex(/^\d{6}$/) })
       .parse(body);
     const session = await db.run(async (q) => {
-      const row = await q.one(
+      const row = await q.one<{ digest: string; owner: string }>(
         `update codes set attempts=attempts+1 where owner=(select id from students where email=$1)
         and issued>now()-interval '10 minutes' and attempts<5 returning owner,digest`,
         input.email,
       );
-      if (!row || row.digest !== digest(input.code)) return null;
+      if (
+        !row ||
+        !matches(row.digest, hashCode(input.email, "login", input.code))
+      )
+        return null;
       await q.one("delete from codes where owner=$1", row.owner);
       return issue(q, row.owner);
     });
@@ -256,17 +271,17 @@ export function auth(app, db, send) {
     return session;
   });
 
-  post("refresh", (body) =>
-    db.run(async (q) => {
-      const { refreshToken } = z
-        .strictObject({ refreshToken: z.string().max(256) })
-        .parse(body);
-      const row = await q.one(
+  post("refresh", (body) => {
+    const { refreshToken } = z
+      .strictObject({ refreshToken: z.string().regex(/^[a-f0-9]{64}$/) })
+      .parse(body);
+    return db.run(async (q) => {
+      const row = await q.one<{ owner: string }>(
         "delete from sessions where refresh_hash=$1 and refresh_until>now() returning owner",
         digest(refreshToken),
       );
       check(row, "UNAUTHORIZED", 401);
       return issue(q, row.owner);
-    }),
-  );
+    });
+  });
 }

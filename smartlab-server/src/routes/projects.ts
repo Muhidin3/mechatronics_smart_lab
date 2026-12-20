@@ -1,5 +1,6 @@
+import type { Route, Context } from "../http/route.ts";
 import { z } from "zod";
-import { field, qty, check, staff, student } from "./common.js";
+import { field, qty, check, staff, student } from "../http/common.ts";
 
 const input = z.strictObject({
   title: field,
@@ -21,16 +22,22 @@ const input = z.strictObject({
   ]),
 });
 const details = "select * from project_details where id=$1";
-async function available(one, items) {
+async function available(
+  one: Context["one"],
+  items: z.infer<typeof input>["items"],
+) {
   const result = [];
   for (const line of items) {
-    const t = await one("select * from catalog where id=$1", line.itemTypeId);
+    const t = await one<{ availableQty: number; name: string }>(
+      "select * from catalog where id=$1",
+      line.itemTypeId,
+    );
     check(t && line.qty <= t.availableQty, "INSUFFICIENT_STOCK", 409);
     result.push({ ...line, name: t.name });
   }
   return result;
 }
-export function projects(route) {
+export function projects(route: Route) {
   route("GET", "/projects", null, ({ user, all }) =>
     all(
       `select * from project_details
@@ -72,7 +79,7 @@ export function projects(route) {
         );
       }
       const items = await available(one, p.items);
-      const { id } = await one(
+      const created = await one<{ id: string }>(
         `insert into projects(owner,title,members,items,note) values($1,$2,$3,$4,$5) returning id`,
         user.id,
         p.title,
@@ -80,6 +87,8 @@ export function projects(route) {
         JSON.stringify(items),
         JSON.stringify(p.note),
       );
+      if (!created) throw Error("Insert failed");
+      const { id } = created;
       return one(details, id);
     },
     true,
@@ -95,7 +104,7 @@ export function projects(route) {
           feedback: z.string().trim().max(500),
         })
         .parse(body);
-      const project = await one(
+      const project = await one<{ items: z.infer<typeof input>["items"] }>(
         "select items from projects where id=$1 and status='PENDING'",
         id,
       );

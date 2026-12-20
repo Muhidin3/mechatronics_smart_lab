@@ -1,17 +1,18 @@
+import http from "supertest";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { database } from "./db.js";
-import { build } from "./app.js";
-import { hashPassword } from "./auth.js";
-import { deliver } from "./mail.js";
+import { database } from "../src/db/db.ts";
+import { build } from "../src/app.ts";
+import { hashPassword } from "../src/security/credentials.ts";
+import { deliver } from "../src/services/mail.ts";
 
 test("SmartLab HTTP workflows", async (t) => {
   const db = await database(null, "memory://");
-  const inbox = [];
-  const send = async (to, subject, text) => inbox.push({ to, subject, text });
+  const inbox: { to: string; subject: string; text: string }[] = [];
+  const send = async (to: string, subject: string, text: string) =>
+    inbox.push({ to, subject, text });
   const app = await build(db, send);
   t.after(async () => {
-    await app.close();
     await db.close();
   });
   const staff = { email: "staff@example.org", password: "test password" };
@@ -25,24 +26,24 @@ test("SmartLab HTTP workflows", async (t) => {
   );
 
   async function api(
-    path,
-    token,
-    payload,
-    key,
+    path: string,
+    token: string | null,
+    payload?: object,
+    key?: string | null,
     status = 200,
-    method = payload ? "POST" : "GET",
+    method: "POST" | "PATCH" | "GET" = payload ? "POST" : "GET",
   ) {
-    const headers = {};
+    const headers: Record<string, string> = {};
     if (token) headers.authorization = "Bearer " + token;
     if (key) headers["idempotency-key"] = key;
-    const res = await app.inject({
-      url: "/api/v1/" + path,
-      method,
-      payload,
-      headers,
-    });
-    assert.equal(res.statusCode, status, path + " " + res.body.slice(0, 300));
-    return res.json();
+    const verb =
+      method === "GET" ? "get" : method === "PATCH" ? "patch" : "post";
+    const res = await http(app)
+      [verb]("/api/v1/" + path)
+      .set(headers)
+      .send(payload);
+    assert.equal(res.statusCode, status, path + " " + res.text.slice(0, 300));
+    return res.body;
   }
   const session = await api("auth/login", null, staff);
   const a = session.accessToken;
@@ -59,9 +60,9 @@ test("SmartLab HTTP workflows", async (t) => {
     fileNumber: "B",
     idNumber: "BB",
   });
-  async function login(email) {
+  async function login(email: string) {
     await api("auth/student/request-code", null, { email });
-    const code = inbox.at(-1).text.slice(0, 6);
+    const code = inbox.at(-1)!.text.slice(0, 6);
     await api(
       "auth/student/verify-code",
       null,
@@ -195,30 +196,25 @@ test("SmartLab HTTP workflows", async (t) => {
     assert.equal((await api("item-types/" + led.id, a)).holders[0].qty, 4);
     await api(review, a, decision, null, 409);
     await deliver(db, send);
-    assert.equal(inbox.at(-1).subject, "Checkout confirmed");
+    assert.equal(inbox.at(-1)!.subject, "Checkout confirmed");
   });
   await t.test(
     "competing checkout cannot take remaining stock twice",
     async () => {
       const inputs = [1, 2].map((n) =>
-        app.inject({
-          method: "POST",
-          url: "/api/v1/loans",
-          headers: {
-            authorization: "Bearer " + a,
-            "idempotency-key": "race" + n,
-          },
-          payload: {
+        http(app)
+          .post("/api/v1/loans")
+          .set({ authorization: "Bearer " + a, "idempotency-key": "race" + n })
+          .send({
             ...loanInput,
             studentId: other.id,
             lines: [{ itemTypeId: led.id, qty: 6 }],
-          },
-        }),
+          }),
       );
       const results = await Promise.all(inputs);
       assert.deepEqual(results.map((r) => r.statusCode).sort(), [200, 409]);
       assert.equal(await stock(), 0);
-      const won = results.find((r) => r.statusCode === 200).json();
+      const won = results.find((r) => r.statusCode === 200)!.body;
       await api(
         "loans/" + won.id + "/returns",
         a,
@@ -233,8 +229,8 @@ test("SmartLab HTTP workflows", async (t) => {
     },
   );
   const path = "loans/" + loan.id + "/returns";
-  const bulk = loan.lines.find((l) => !l.itemId),
-    unit = loan.lines.find((l) => l.itemId);
+  const bulk = loan.lines.find((l: { itemId: string | null }) => !l.itemId),
+    unit = loan.lines.find((l: { itemId: string | null }) => l.itemId);
   const damaged = {
     lineId: bulk.id,
     returnedQty: 1,
@@ -264,7 +260,10 @@ test("SmartLab HTTP workflows", async (t) => {
       "final",
     );
     assert.equal(final.closed, true);
-    assert.equal(final.loan.lines.find((l) => !l.itemId).note, "Broken");
+    assert.equal(
+      final.loan.lines.find((l: { itemId: string | null }) => !l.itemId).note,
+      "Broken",
+    );
     assert.equal((await tag()).status, "AVAILABLE");
     assert.equal(await stock(), 9);
     assert.equal((await api("returns", a)).length, 4);
@@ -308,7 +307,7 @@ test("SmartLab HTTP workflows", async (t) => {
       await api("me/loans", c, undefined, null, 401);
       const email = other.email;
       await api("auth/student/request-code", null, { email });
-      const code = inbox.at(-1).text.slice(0, 6);
+      const code = inbox.at(-1)!.text.slice(0, 6);
       for (let i = 0; i < 5; i++)
         await api(
           "auth/student/verify-code",

@@ -1,5 +1,6 @@
+import type { Route, Context } from "../http/route.ts";
 import { z } from "zod";
-import { check, field, date, qty, staff, student } from "./common.js";
+import { check, field, date, qty, staff, student } from "../http/common.ts";
 
 const checkout = z.strictObject({
   studentId: field,
@@ -30,7 +31,19 @@ const returned = z.strictObject({
 });
 const details = "select * from loan_details where id=$1";
 
-async function create({ one, body, user }) {
+type Loan = {
+  status: string;
+  lines: {
+    id: string;
+    qty: number;
+    returnedQty: number;
+    itemId: string | null;
+    itemTypeId: string;
+    assetTag: string | null;
+    name: string;
+  }[];
+};
+async function create({ one, body, user }: Context) {
   const input = checkout.parse(body);
   check(Date.parse(input.dueAt) > Date.now(), "VALIDATION_ERROR", 400, {
     field: "dueAt",
@@ -51,17 +64,24 @@ async function create({ one, body, user }) {
     "STUDENT_HAS_OPEN_LOAN",
     409,
   );
-  const { id } = await one(
+  const created = await one<{ id: string }>(
     `insert into loans(borrower,staff,started,"dueAt") values($1,$2,$3,$4) returning id`,
     input.studentId,
     user.id,
     input.checkoutStartedAt ?? null,
     input.dueAt,
   );
+  if (!created) throw Error("Insert failed");
+  const { id } = created;
   for (const line of input.lines) {
-    let type = line.itemTypeId;
-    if (line.itemId) {
-      const item = await one("select * from items where id=$1", line.itemId);
+    let type: string;
+    if ("itemId" in line) {
+      const item = await one<{
+        status: string;
+        assetTag: string;
+        itemTypeId: string;
+        id: string;
+      }>("select * from items where id=$1", line.itemId);
       check(item, "ITEM_NOT_FOUND", 404);
       check(item.status === "AVAILABLE", "ITEM_NOT_AVAILABLE", 409, {
         assetTag: item.assetTag,
@@ -69,6 +89,7 @@ async function create({ one, body, user }) {
       type = item.itemTypeId;
       await one("update items set status='ON_LOAN' where id=$1", item.id);
     } else {
+      type = line.itemTypeId;
       const taken = await one(
         "update types set stock=stock-$2 where id=$1 and not tracked and stock>=$2 returning id",
         type,
@@ -80,11 +101,12 @@ async function create({ one, body, user }) {
       'insert into lines(loan,"itemTypeId","itemId",qty) values($1,$2,$3,$4)',
       id,
       type,
-      line.itemId ?? null,
-      line.qty ?? 1,
+      "itemId" in line ? line.itemId : null,
+      "qty" in line ? line.qty : 1,
     );
   }
-  const loan = await one(details, id);
+  const loan = await one<Loan>(details, id);
+  if (!loan) throw Error("Missing loan");
   const summary = loan.lines
     .map((l) => l.qty + " x " + (l.assetTag ?? l.name))
     .join("\n");
@@ -104,10 +126,10 @@ async function create({ one, body, user }) {
   return loan;
 }
 
-async function receive({ one, params: { id }, body, user }) {
+async function receive({ one, params: { id }, body, user }: Context) {
   const { lines } = returned.parse(body);
   check(new Set(lines.map((l) => l.lineId)).size === lines.length);
-  const loan = await one(details, id);
+  const loan = await one<Loan>(details, id);
   check(loan?.status === "OPEN");
   const receipt = [];
   for (const r of lines) {
@@ -173,7 +195,7 @@ async function receive({ one, params: { id }, body, user }) {
   return { closed, loan: await one(details, id) };
 }
 
-export function loans(route) {
+export function loans(route: Route) {
   route("POST", "/loans", staff, create, true);
   route("POST", "/loans/:id/returns", staff, receive, true);
   route("GET", "/me/loans", student, ({ all, user }) =>

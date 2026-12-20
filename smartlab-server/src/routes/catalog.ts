@@ -1,10 +1,11 @@
+import type { Route } from "../http/route.ts";
 import { z } from "zod";
-import { check, field, staff } from "./common.js";
+import { check, field, staff } from "../http/common.ts";
 
 const stock = z.int().min(0).max(100000000);
 const categoryFields = { name: field, category: field };
 
-export function catalog(route) {
+export function catalog(route: Route) {
   route("GET", "/item-types", null, ({ all, query }) => {
     const { search, category } = z
       .object({
@@ -110,9 +111,9 @@ export function catalog(route) {
     return item;
   });
   route("PATCH", "/items/:id", staff, async ({ one, body, params }) => {
-    const status = z
-      .enum(["AVAILABLE", "DAMAGED", "RETIRED"])
-      .parse(body?.status);
+    const { status } = z
+      .strictObject({ status: z.enum(["AVAILABLE", "DAMAGED", "RETIRED"]) })
+      .parse(body);
     const item = await one(
       "update items set status=$2 where id=$1 and status!='ON_LOAN' returning *",
       params.id,

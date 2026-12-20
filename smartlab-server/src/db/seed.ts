@@ -1,6 +1,6 @@
-import { database } from "./db.js";
-import { hashPassword } from "./auth.js";
-import { email } from "./common.js";
+import { database } from "../db/db.ts";
+import { hashPassword } from "../security/credentials.ts";
+import { email } from "../http/common.ts";
 import { z } from "zod";
 
 const env = process.env;
@@ -9,7 +9,12 @@ if (env.NODE_ENV === "production" && (demo || !env.DATABASE_URL))
   throw Error("Production requires PostgreSQL and forbids demo data");
 const login = email.parse(env.STAFF_EMAIL);
 const password = await hashPassword(
-  z.string().min(12).max(256).parse(env.STAFF_PASSWORD),
+  z
+    .string()
+    .min(12)
+    .max(256)
+    .refine((v) => !!v.trim())
+    .parse(env.STAFF_PASSWORD),
 );
 const db = await database(env.DATABASE_URL);
 try {
@@ -24,7 +29,7 @@ try {
     if (!demo) return;
     await one(`insert into users(email,"fullName",role,"fileNumber","idNumber")
       values ('abebe.kebede@aau.edu.et','Abebe Kebede','STUDENT','UGR/1234/15','UGR/1234/15') on conflict do nothing`);
-    const entries = [
+    const entries: [string, string, number, string?][] = [
       ["Arduino Uno R3", "Microcontrollers", 5, "ARD"],
       ["ESP32 DevKit V1", "Microcontrollers", 4, "ESP32"],
       ["Ultrasonic sensor HC-SR04", "Sensors", 3, "US"],

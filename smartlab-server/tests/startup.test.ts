@@ -22,9 +22,9 @@ test(
       DATABASE_URL: "",
       MAIL_MODE: "console",
     };
-    const launch = (file, ...args) =>
+    const launch = (file: string, ...args: string[]) =>
       fork(new URL(file, import.meta.url), args, { cwd, env, silent: true });
-    let server, exit;
+    let server: ReturnType<typeof launch> | undefined, exit: Promise<unknown>;
     t.after(async () => {
       if (server) {
         server.kill();
@@ -32,15 +32,15 @@ test(
       }
       await rm(cwd, { recursive: true, force: true, maxRetries: 3 });
     });
-    const seed = launch("./seed.js", "--demo");
-    seed.stderr.pipe(process.stderr);
+    const seed = launch("../src/db/seed.ts", "--demo");
+    seed.stderr!.pipe(process.stderr);
     assert.equal((await once(seed, "exit"))[0], 0);
-    server = launch("./server.js");
-    server.stderr.pipe(process.stderr);
+    server = launch("../src/server.ts");
+    server.stderr!.pipe(process.stderr);
     exit = once(server, "exit");
 
     const address = await Promise.race([
-      once(server.stdout, "data").then(([line]) =>
+      once(server.stdout!, "data").then(([line]) =>
         line.toString().trim().split(" ").at(-1),
       ),
       exit.then(() => null),
@@ -58,8 +58,12 @@ test(
     });
     assert.equal(login.status, 200);
     const result = await fetch(address + "/api/v1/item-types", {
-      headers: { authorization: "Bearer " + (await login.json()).accessToken },
+      headers: {
+        authorization:
+          "Bearer " +
+          ((await login.json()) as { accessToken: string }).accessToken,
+      },
     });
-    assert.equal((await result.json()).length, 9);
+    assert.equal(((await result.json()) as unknown[]).length, 9);
   },
 );
