@@ -15,11 +15,16 @@ export default function VerifyCodeScreen() {
     mutationFn: () => api.verifyStudentCode(email, code.trim()),
     onSuccess: setSession,
   });
-  const resend = useMutation({ mutationFn: () => api.requestStudentCode(email) });
+  const resend = useMutation({ mutationFn: () => api.requestStudentCode(email),
+    onSuccess: () => {
+      setCode('');
+      verify.reset();
+    },
+  });
 
   return (
     <Screen scroll>
-      <Text variant="muted">We sent a 6-digit code to {email}.</Text>
+      <Text variant="muted">We sent a 6-digit code to {email}</Text>
       <TextField
         label="Code"
         value={code}
@@ -27,12 +32,13 @@ export default function VerifyCodeScreen() {
         keyboardType="number-pad"
         autoComplete="one-time-code"
         autoFocus
-        onSubmitEditing={() => code.length === 6 && verify.mutate()}
+        onSubmitEditing={() => !resend.isPending && !verify.isPending && code.length === 6 && verify.mutate()}
       />
       {verify.error ? <Banner tone="danger" title={errorMessage(verify.error)} /> : null}
-      {resend.isSuccess ? <Banner tone="success" title="A new code was sent." /> : null}
-      <Button title="Sign in" onPress={() => verify.mutate()} disabled={code.length !== 6} loading={verify.isPending} />
-      <Button title="Send a new code" variant="ghost" onPress={() => resend.mutate()} loading={resend.isPending} />
+      {resend.error && <Banner tone="danger" title={errorMessage(resend.error)} />}
+      {resend.isSuccess && !code ? <Banner tone="success" title="A new code was sent" /> : null}
+      <Button title="Sign in" onPress={() => verify.mutate()} disabled={resend.isPending || code.length !== 6} loading={verify.isPending} />
+      <Button title="Send a new code" variant="ghost" disabled={verify.isPending} onPress={() => resend.mutate()} loading={resend.isPending} />
     </Screen>
   );
 }

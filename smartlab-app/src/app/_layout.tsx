@@ -1,9 +1,10 @@
+import { useScheme, useColors, loadAppearance } from '@/theme';
 import { QueryClientProvider } from '@tanstack/react-query';
 import { DarkTheme, DefaultTheme, router, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 import { useEffect, useRef } from 'react';
-import { AppState, useColorScheme, View } from 'react-native';
+import { AppState, View } from 'react-native';
 
 import { OfflineBanner } from '@/components/OfflineBanner';
 import { markActive } from '@/features/auth/idle';
@@ -15,13 +16,15 @@ import { flushScanLog } from '@/lib/scan-log';
 SplashScreen.preventAutoHideAsync().catch(() => {});
 
 export default function RootLayout() {
-  const scheme = useColorScheme();
+  const scheme = useScheme();
+  const c = useColors();
+  const base = scheme === 'dark' ? DarkTheme : DefaultTheme;
   const ready = useSessionStore((s) => s.ready);
   const role = useSessionStore((s) => s.session?.user.role);
   const load = useSessionStore((s) => s.load);
 
   useEffect(() => {
-    load();
+    void loadAppearance().then(load);
   }, [load]);
 
   useEffect(() => {
@@ -51,8 +54,8 @@ export default function RootLayout() {
 
   return (
     <QueryClientProvider client={queryClient}>
-      <ThemeProvider value={scheme === 'dark' ? DarkTheme : DefaultTheme}>
-        <StatusBar style="auto" />
+      <ThemeProvider value={{ ...base, colors: { ...base.colors, background: c.bg, card: c.surface, primary: c.primary, text: c.text, border: c.border } }}>
+        <StatusBar style={scheme === 'dark' ? 'light' : 'dark'} />
         {/* Any touch counts as activity for the idle sign-out. */}
         <View style={{ flex: 1 }} onTouchStart={() => markActive()}>
           <OfflineBanner />

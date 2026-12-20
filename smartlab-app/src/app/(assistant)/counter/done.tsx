@@ -26,9 +26,9 @@ export default function DoneScreen() {
       <Banner tone={p.kind === 'return' && p.closed !== 'true' ? 'warning' : 'success'} title={title}>
         {p.kind === 'checkout' && p.due ? <Text>Due {formatDue(p.due)}</Text> : null}
         {p.kind === 'return' && p.closed !== 'true' ? (
-          <Text>Some items are still out, so the student cannot borrow yet.</Text>
+          <Text>Some items are still out, so the student cannot borrow yet</Text>
         ) : null}
-        <Text variant="small">A confirmation email is sent to the student.</Text>
+        <Text variant="small">A confirmation email is sent to the student</Text>
       </Banner>
       <Button title="Next student" onPress={() => router.dismissTo('/counter')} />
     </Screen>

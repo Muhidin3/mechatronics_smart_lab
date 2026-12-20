@@ -2,7 +2,7 @@ import { sessionStore } from '@/features/auth/session-store';
 
 import { SmartLabApi } from './api';
 import { ApiError } from './errors';
-import { Holder, Item, ItemType, Loan, LoanLine, Role, ScanEvent, Session, Student } from './types';
+import { Project, ProjectInputSchema, DecisionSchema, ConceptNote, Holder, Item, ItemType, Loan, LoanLine, Role, ScanEvent, Session, Student } from './types';
 
 /**
  * In-memory stand-in for the SmartLab server, so the app can be built and demoed before the
@@ -23,6 +23,8 @@ type ItemRow = Omit<Item, 'typeName'>;
 type LoanRow = Omit<Loan, 'student'> & { studentId: string };
 
 type Db = {
+  projects: Project[];
+  notes: Map<string, ConceptNote>;
   students: Student[];
   itemTypes: ItemTypeRow[];
   items: ItemRow[];
@@ -85,7 +87,7 @@ export function seedDb(now = new Date()): Db {
     },
   ];
 
-  return { students, itemTypes, items, loans, idempotency: new Map(), scanEvents: [], seq: 100 };
+  return { projects: [], notes: new Map(), students, itemTypes, items, loans, idempotency: new Map(), scanEvents: [], seq: 100 };
 }
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
@@ -142,6 +144,59 @@ export function createMockApi(options: {
   }
 
   return {
+    async listProjects() {
+      await delay();
+      if (getRole() === 'ASSISTANT') return clone(db.projects);
+      if (getRole() !== 'STUDENT') throw new ApiError('FORBIDDEN', 'Sign in');
+      return clone(db.projects.filter(p => p.student.id === getUserId()));
+    },
+
+    async getNote(id) {
+      await delay();
+      const project = db.projects.find(p => p.id === id);
+      if (!project || !(getRole() === 'ASSISTANT' || (getRole() === 'STUDENT' && project.student.id === getUserId()))) {
+        throw new ApiError('FORBIDDEN', 'No access');
+      }
+      return clone(db.notes.get(id)!);
+    },
+
+    async submitProject(input, key) {
+      const student = studentById(getUserId() ?? '');
+      if (!student || getRole() !== 'STUDENT') throw new ApiError('FORBIDDEN', 'Students only');
+      return idempotent('project:' + student.id + ':' + key, () => {
+        const parsed = ProjectInputSchema.safeParse(input);
+        if (!parsed.success || parsed.data.members.some(m => m.toLowerCase() === student.fullName.toLowerCase())) {
+          throw new ApiError('VALIDATION_ERROR', 'Invalid project');
+        }
+        const { title, members, note } = parsed.data;
+        const items = parsed.data.items.map(line => {
+          const type = typeById(line.itemTypeId);
+          if (!type || line.qty > summarize(type).availableQty) throw new ApiError('INSUFFICIENT_STOCK', 'Check quantities');
+          return { ...line, name: type.name };
+        });
+        const project: Project = {
+          id: nextId('project'), student, title, members, items, createdAt: now().toISOString(),
+          status: 'PENDING', feedback: '', note: note.kind === 'pdf' ? { kind: 'pdf', name: note.name } : note,
+        };
+        db.notes.set(project.id, note);
+        db.projects.unshift(project);
+        return clone(project);
+      });
+    },
+
+    async reviewProject(id, decision) {
+      await delay();
+      if (getRole() !== 'ASSISTANT') throw new ApiError('FORBIDDEN', 'Staff only');
+      const project = db.projects.find(p => p.id === id);
+      const parsed = DecisionSchema.safeParse(decision);
+      if (!project || project.status !== 'PENDING' || !parsed.success) throw new ApiError('VALIDATION_ERROR', 'Invalid review');
+      if (parsed.data.status === 'APPROVED' && project.items.some(i => i.qty > summarize(typeById(i.itemTypeId)!).availableQty)) {
+        throw new ApiError('INSUFFICIENT_STOCK', 'Check quantities');
+      }
+      Object.assign(project, parsed.data);
+      return clone(project);
+    },
+
     async loginStaff(email, password) {
       await delay();
       if (email.trim().toLowerCase() !== MOCK_STAFF.email || password !== MOCK_STAFF.password) {

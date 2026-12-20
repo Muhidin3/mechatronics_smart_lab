@@ -5,6 +5,8 @@ import { sessionStore } from '@/features/auth/session-store';
 import { SmartLabApi } from './api';
 import { ApiError, ApiErrorCode } from './errors';
 import {
+  ProjectSchema,
+  NoteSchema,
   ItemSchema,
   ItemTypeDetailSchema,
   ItemTypeSchema,
@@ -142,6 +144,10 @@ export function createHttpApi(baseUrl: string): SmartLabApi {
       request('/item-types', z.array(ItemTypeSchema), { query: { search, category } }),
     getItemType: (id) => request(`/item-types/${encodeURIComponent(id)}`, ItemTypeDetailSchema),
 
+    listProjects: () => request('/projects', z.array(ProjectSchema)),
+    submitProject: (body, idempotencyKey) => request('/projects', ProjectSchema, { method: 'POST', body, idempotencyKey }),
+    reviewProject: (id, body) => request('/projects/' + encodeURIComponent(id) + '/review', ProjectSchema, { method: 'POST', body }),
+    getNote: (id) => request('/projects/' + encodeURIComponent(id) + '/note', NoteSchema),
     myLoans: () => request('/me/loans', z.array(LoanSchema)),
   };
 }

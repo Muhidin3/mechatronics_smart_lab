@@ -14,7 +14,7 @@ export function OfflineBanner() {
   if (!offline) return null;
   return (
     <View style={{ backgroundColor: c.danger, paddingTop: insets.top + space.xs, paddingBottom: space.xs, paddingHorizontal: space.lg }}>
-      <Text style={{ color: '#fff', fontWeight: '600', textAlign: 'center' }}>
+      <Text style={{ color: c.onStatus, fontWeight: '500', textAlign: 'center' }}>
         No internet. Checkouts and returns cannot be saved.
       </Text>
     </View>

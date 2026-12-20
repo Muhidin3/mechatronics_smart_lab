@@ -1,3 +1,5 @@
+import { router } from 'expo-router';
+import { ActionRow } from '@/components/Brand';
 import { useQuery } from '@tanstack/react-query';
 import { RefreshControl, ScrollView } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -5,7 +7,7 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { api, isOverdue } from '@/api';
 import { LoanCard } from '@/components/LoanCard';
 import { QueryStatus } from '@/components/QueryStatus';
-import { Banner, EmptyState, Loading, Text } from '@/components/ui';
+import { Banner, Button, Card, EmptyState, Loading, Text } from '@/components/ui';
 import { qk } from '@/lib/query';
 import { space, useColors } from '@/theme';
 
@@ -21,7 +23,7 @@ export default function MyItemsScreen() {
   return (
     <SafeAreaView edges={['bottom']} style={{ flex: 1, backgroundColor: c.bg }}>
       <ScrollView
-        contentContainerStyle={{ padding: space.lg, gap: space.md }}
+        contentContainerStyle={{ padding: space.lg, gap: space.lg, width: '100%', maxWidth: 680, alignSelf: 'center' }}
         refreshControl={<RefreshControl refreshing={loans.isRefetching} onRefresh={() => void loans.refetch()} />}>
         <QueryStatus query={loans} />
 
@@ -36,9 +38,14 @@ export default function MyItemsScreen() {
             <LoanCard loan={current} />
           </>
         ) : loans.data ? (
-          <EmptyState title="You have nothing borrowed" hint="Check Availability to see what the lab has in stock." />
+          <Card>
+            <EmptyState title="No active loans" hint="Find equipment for your next lab session" />
+            <Button title="Browse equipment" onPress={() => router.navigate('/availability')} />
+          </Card>
         ) : null}
 
+        <ActionRow title="Lab requests" icon="documents-outline" subtitle="Start or track a project request"
+          onPress={() => router.navigate('/requests')} />
         {history.length > 0 ? (
           <>
             <Text variant="heading" style={{ marginTop: space.md }}>

@@ -5,7 +5,7 @@ import { z } from 'zod';
 
 import { api, errorMessage, isApiError, Student } from '@/api';
 import { UNIVERSITY_EMAIL_DOMAIN } from '@/api/mock-api';
-import { Banner, Button, Card, Screen, Text, TextField } from '@/components/ui';
+import { Banner, Button, Card, Row, Screen, Tag, Text, TextField } from '@/components/ui';
 import { useCart } from '@/features/checkout/cart-store';
 import { feedback } from '@/lib/feedback';
 import { ScannerView } from '@/scanner/ScannerView';
@@ -56,9 +56,10 @@ export default function RegisterStudent() {
     return (
       <Screen scroll>
         <Banner tone="success" title={`${created.fullName} is registered`}>
-          <Text variant="small">
-            {created.fileNumber} · {created.email}
-          </Text>
+          <Row style={{ flexWrap: 'wrap' }}>
+            <Tag code={created.fileNumber} />
+            <Text variant="small">{created.email}</Text>
+          </Row>
         </Banner>
         <Button
           title="Start checkout for this student"
@@ -105,7 +106,7 @@ export default function RegisterStudent() {
     <Screen scroll>
       <Card>
         <Text variant="small">ID card code</Text>
-        <Text variant="heading">{fileNumber}</Text>
+        <Tag code={fileNumber} />
         <Button title="Scan a different card" variant="ghost" onPress={() => setFileNumber('')} />
       </Card>
       <TextField label="Full name" autoCapitalize="words" {...field('fullName')} />

@@ -1,3 +1,4 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -34,6 +35,7 @@ export function ScannerView({ onScan, paused, hint, height = 260, manualPlacehol
   const [manualOpen, setManualOpen] = useState(false);
   const [manualText, setManualText] = useState('');
   const focused = useIsFocused();
+  const frameSize = Math.min(180, height - 64);
   const accept = useMemo(() => createScanDebouncer(1500), []);
   const pausedRef = useRef(paused);
   useEffect(() => {
@@ -73,6 +75,7 @@ export function ScannerView({ onScan, paused, hint, height = 260, manualPlacehol
     return (
       <View style={{ gap: space.md }}>
         <View style={[styles.box, { height, backgroundColor: c.surfaceAlt, padding: space.lg }]}>
+          <Ionicons name="scan" color={c.textMuted} size={40} />
           <Text variant="heading" style={{ textAlign: 'center' }}>
             Camera access is needed to scan QR codes
           </Text>
@@ -107,16 +110,21 @@ export function ScannerView({ onScan, paused, hint, height = 260, manualPlacehol
             }}
           />
         ) : null}
-        <View pointerEvents="none" style={styles.frame} />
+        <View pointerEvents="none" style={{ width: frameSize, height: frameSize, marginBottom: 36 }}>
+          <View style={[styles.corner, { top: 0, left: 0, borderTopWidth: 3, borderLeftWidth: 3, borderTopLeftRadius: radius.lg }]} />
+          <View style={[styles.corner, { top: 0, right: 0, borderTopWidth: 3, borderRightWidth: 3, borderTopRightRadius: radius.lg }]} />
+          <View style={[styles.corner, { bottom: 0, left: 0, borderBottomWidth: 3, borderLeftWidth: 3, borderBottomLeftRadius: radius.lg }]} />
+          <View style={[styles.corner, { bottom: 0, right: 0, borderBottomWidth: 3, borderRightWidth: 3, borderBottomRightRadius: radius.lg }]} />
+        </View>
         <View style={styles.hint}>
-          <Text style={{ color: '#fff', fontWeight: '600' }}>{paused ? 'Checking…' : hint}</Text>
+          <Text style={{ color: '#fff', fontWeight: '500' }}>{paused ? 'Checking…' : hint}</Text>
         </View>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={torch ? 'Turn torch off' : 'Turn torch on'}
           onPress={() => setTorch((t) => !t)}
-          style={[styles.torch, { backgroundColor: torch ? '#FFD54A' : 'rgba(0,0,0,0.55)' }]}>
-          <Text style={{ color: torch ? '#000' : '#fff', fontWeight: '600' }}>{torch ? 'Torch on' : 'Torch'}</Text>
+          style={[styles.torch, { backgroundColor: torch ? '#fff' : 'rgba(0,0,0,0.72)' }]}>
+          <Text style={{ color: torch ? '#000' : '#fff', fontWeight: '500' }}>{torch ? 'Torch on' : 'Torch'}</Text>
         </Pressable>
       </View>
       {manual}
@@ -133,23 +141,24 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     gap: space.md,
   },
-  frame: {
-    width: 180,
-    height: 180,
-    borderWidth: 3,
-    borderColor: 'rgba(255,255,255,0.85)',
-    borderRadius: radius.lg,
+  corner: {
+    position: 'absolute',
+    width: 36,
+    height: 36,
+    borderColor: '#fff',
   },
   hint: {
     position: 'absolute',
     bottom: space.md,
-    backgroundColor: 'rgba(0,0,0,0.55)',
+    backgroundColor: 'rgba(0,0,0,0.72)',
     paddingHorizontal: space.md,
     paddingVertical: space.xs,
     borderRadius: radius.sm,
   },
   torch: {
     position: 'absolute',
+    minHeight: 48,
+    justifyContent: 'center',
     top: space.md,
     right: space.md,
     paddingHorizontal: space.md,

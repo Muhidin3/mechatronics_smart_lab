@@ -8,10 +8,14 @@ export const unstable_settings = { initialRouteName: 'my-items' };
 export default function StudentTabs() {
   const c = useColors();
   return (
-    <NativeTabs backgroundColor={c.surface} labelStyle={{ selected: { color: c.primary } }}>
+    <NativeTabs tintColor={c.primary} backgroundColor={c.surface} labelStyle={{ selected: { color: c.primary } }}>
       <NativeTabs.Trigger name="my-items">
         <NativeTabs.Trigger.Label>My items</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="backpack" md="backpack" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="requests">
+        <NativeTabs.Trigger.Label>Requests</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="doc.text" md="description" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="availability">
         <NativeTabs.Trigger.Label>Availability</NativeTabs.Trigger.Label>

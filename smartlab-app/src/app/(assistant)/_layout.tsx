@@ -8,10 +8,14 @@ export const unstable_settings = { initialRouteName: 'counter' };
 export default function AssistantTabs() {
   const c = useColors();
   return (
-    <NativeTabs backgroundColor={c.surface} labelStyle={{ selected: { color: c.primary } }}>
+    <NativeTabs tintColor={c.primary} backgroundColor={c.surface} labelStyle={{ selected: { color: c.primary } }}>
       <NativeTabs.Trigger name="counter">
         <NativeTabs.Trigger.Label>Counter</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="qrcode.viewfinder" md="qr_code_scanner" />
+      </NativeTabs.Trigger>
+      <NativeTabs.Trigger name="reviews">
+        <NativeTabs.Trigger.Label>Reviews</NativeTabs.Trigger.Label>
+        <NativeTabs.Trigger.Icon sf="doc.text" md="description" />
       </NativeTabs.Trigger>
       <NativeTabs.Trigger name="loans">
         <NativeTabs.Trigger.Label>Loans</NativeTabs.Trigger.Label>

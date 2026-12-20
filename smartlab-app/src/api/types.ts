@@ -172,3 +172,36 @@ export function isOverdue(loan: Pick<Loan, 'dueAt' | 'status'>, now = new Date()
 export function outstandingQty(line: LoanLine): number {
   return line.qty - line.returnedQty;
 }
+
+
+const required = z.string().trim().min(1);
+export const NoteSchema = z.discriminatedUnion('kind', [
+  z.object({ kind: z.literal('text'), text: required.max(6000) }),
+  z.object({ kind: z.literal('pdf'), name: required, base64: z.string().max(2796204).startsWith('JVBERi0').regex(/^[A-Za-z0-9+/]+={0,2}$/) }),
+]);
+export type ConceptNote = z.infer<typeof NoteSchema>;
+const unique = (values: string[]) => new Set(values.map(v => v.toLowerCase())).size === values.length;
+export const ProjectInputSchema = z.object({
+  title: required.max(120),
+  members: z.array(required.max(100)).min(1).refine(unique),
+  note: NoteSchema,
+  items: z.array(z.object({ itemTypeId: required, qty: z.number().int().positive() })).min(1)
+    .refine(items => unique(items.map(i => i.itemTypeId))),
+});
+export type ProjectInput = z.infer<typeof ProjectInputSchema>;
+export const DecisionSchema = z.object({
+  status: z.enum(['APPROVED', 'DECLINED']),
+  feedback: z.string().trim().max(500),
+});
+export type Decision = z.infer<typeof DecisionSchema>;
+export const ProjectSchema = ProjectInputSchema.omit({ note: true }).extend({
+  id: required, student: StudentSchema, createdAt: required,
+  note: z.discriminatedUnion('kind', [
+    z.object({ kind: z.literal('text'), text: required }),
+    z.object({ kind: z.literal('pdf'), name: required }),
+  ]),
+  items: z.array(z.object({ itemTypeId: required, name: required, qty: z.number().int().positive() })),
+  status: z.enum(['PENDING', 'APPROVED', 'DECLINED']),
+  feedback: z.string(),
+});
+export type Project = z.infer<typeof ProjectSchema>;

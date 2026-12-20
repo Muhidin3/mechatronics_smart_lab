@@ -1,4 +1,5 @@
 import {
+  Project, ProjectInput, Decision, ConceptNote,
   CreateLoanInput,
   Item,
   ItemType,
@@ -33,6 +34,11 @@ export interface SmartLabApi {
   listLoans(filter: { overdueOnly?: boolean }): Promise<Loan[]>;
   /** Best effort; only used to measure scan success during the pilot. */
   logScanEvents(events: ScanEvent[]): Promise<void>;
+
+  listProjects(): Promise<Project[]>;
+  submitProject(input: ProjectInput, key: string): Promise<Project>;
+  reviewProject(id: string, decision: Decision): Promise<Project>;
+  getNote(id: string): Promise<ConceptNote>;
 
   // Shared
   listItemTypes(filter: { search?: string; category?: string }): Promise<ItemType[]>;

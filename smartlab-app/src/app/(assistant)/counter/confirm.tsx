@@ -1,18 +1,17 @@
 import { useMutation } from '@tanstack/react-query';
 import { Redirect, router } from 'expo-router';
 import { useState } from 'react';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { api, errorMessage, isApiError } from '@/api';
-import { Banner, Button, Card, Row, Screen, Text } from '@/components/ui';
+import { Banner, Button, Card, Chip, Row, Screen, Tag, Text } from '@/components/ui';
 import { buildLoanInput, cartLineCount, useCart } from '@/features/checkout/cart-store';
 import { duePresets, formatDue } from '@/lib/dates';
 import { feedback } from '@/lib/feedback';
 import { invalidateLending } from '@/lib/query';
-import { radius, space, useColors } from '@/theme';
+import { space } from '@/theme';
 
 export default function ConfirmCheckout() {
-  const c = useColors();
   const cart = useCart();
   const [presets] = useState(() => duePresets());
   const [dueId, setDueId] = useState(presets[0].id);
@@ -44,45 +43,31 @@ export default function ConfirmCheckout() {
       <Card>
         <Text variant="small">Borrower</Text>
         <Text variant="heading">{cart.student.fullName}</Text>
+        <Tag code={cart.student.fileNumber} />
         <Text variant="muted">{cart.student.email}</Text>
       </Card>
 
       <Card>
         <Text variant="heading">Items</Text>
         {cart.items.map((i) => (
-          <Text key={i.id}>
-            {i.typeName} · {i.assetTag}
-          </Text>
+          <Row key={i.id}>
+            <Text style={{ flex: 1 }}>{i.typeName}</Text>
+            <Tag code={i.assetTag} />
+          </Row>
         ))}
         {cart.bulk.map((b) => (
-          <Text key={b.itemTypeId}>
-            {b.name} × {b.qty}
-          </Text>
+          <Row key={b.itemTypeId}>
+            <Text style={{ flex: 1 }}>{b.name}</Text>
+            <Text style={{ fontVariant: ['tabular-nums'] }}>× {b.qty}</Text>
+          </Row>
         ))}
       </Card>
 
       <Text variant="heading">Due</Text>
       <Row style={{ flexWrap: 'wrap' }}>
-        {presets.map((p) => {
-          const selected = p.id === dueId;
-          return (
-            <Pressable
-              key={p.id}
-              accessibilityRole="radio"
-              accessibilityState={{ selected }}
-              onPress={() => setDueId(p.id)}
-              style={{
-                paddingHorizontal: space.md,
-                paddingVertical: space.sm,
-                borderRadius: radius.md,
-                borderWidth: 1,
-                borderColor: selected ? c.primary : c.border,
-                backgroundColor: selected ? c.primary : c.surface,
-              }}>
-              <Text style={{ color: selected ? c.primaryText : c.text, fontWeight: '600' }}>{p.label}</Text>
-            </Pressable>
-          );
-        })}
+        {presets.map((p) => (
+          <Chip key={p.id} role="radio" label={p.label} selected={p.id === dueId} onPress={() => setDueId(p.id)} />
+        ))}
       </Row>
       <Text variant="muted">Return by {formatDue(due)}</Text>
 

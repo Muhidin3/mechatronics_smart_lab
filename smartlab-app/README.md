@@ -23,6 +23,24 @@ that applies the same lending rules the real server must apply. Data resets when
 | Lab assistant | `assistant@aau.edu.et` / `smartlab` |
 | Student | `abebe.kebede@aau.edu.et` (or `hana.tesfaye@aau.edu.et`, `dawit.alemu@aau.edu.et`), code `123456` |
 
+### Try the project workflow
+
+1. Tap a test account to fill its credentials, then press **Sign in**. Mock students use the demo code as the password. **Register** and **Forgot password?** validate locally only. Neither screen calls the server.
+2. In **Requests**, tap **+ New request**. Add a title, a written note or PDF (up to 2 MB), at least one teammate and quantities from the catalog.
+3. Sign out in **Profile**. Sign in as the lab assistant on the same running app. Open **Reviews**, expand the project, read the note, and approve or decline with optional feedback.
+4. Sign back in as the same student to check **Requests**. Approval does not reserve stock. The counter still records the actual checkout.
+
+### Project API for a connected server
+
+The HTTP client expects authenticated JSON endpoints. The schemas are in [src/api/types.ts](src/api/types.ts). A server implementation is required for shared, durable records.
+
+| Endpoint | Contract |
+|---|---|
+| GET /projects | Return Project[] for the signed-in student or all projects for staff. Omit PDF bytes. |
+| POST /projects | Student only. Accept ProjectInput and Idempotency-Key, infer ownership from the session, check stock and return the pending Project. |
+| GET /projects/{id}/note | Return ConceptNote to the submitting student or staff only. PDF bytes use base64. |
+| POST /projects/{id}/review | Staff only. Accept Decision, validate stock on approval and atomically update a pending Project. Return the updated Project. |
+
 Demo codes to try (type them with **Type code instead**, or make QR codes from them with any QR generator):
 
 | Code | What it is |

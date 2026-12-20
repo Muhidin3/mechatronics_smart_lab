@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { api, errorMessage } from '@/api';
-import { Banner, Button, Card, Row, Screen, Stepper, Text } from '@/components/ui';
+import { Banner, Button, Card, Row, Screen, Stepper, Tag, Text } from '@/components/ui';
 import { cartLineCount, useCart } from '@/features/checkout/cart-store';
 import { feedback } from '@/lib/feedback';
 import { parseManualItem, ScanResult } from '@/scanner/parse-qr';
@@ -16,6 +16,7 @@ type Flash = { tone: 'success' | 'warning' | 'danger'; text: string } | null;
 export default function CartScreen() {
   const c = useColors();
   const cart = useCart();
+  const [discarding, setDiscarding] = useState(false);
   const [flash, setFlash] = useState<Flash>(null);
 
   const lookup = useMutation({
@@ -63,14 +64,15 @@ export default function CartScreen() {
       <Card>
         <Text variant="small">Borrower</Text>
         <Text variant="title">{cart.student.fullName}</Text>
-        <Text variant="muted">{cart.student.fileNumber} · check the photo on the card</Text>
+        <Tag code={cart.student.fileNumber} />
+        <Text variant="small">Check the photo on the card</Text>
       </Card>
 
       <ScannerView
         screen="checkout-item"
         hint="Scan each item label"
         onScan={onScan}
-        paused={lookup.isPending}
+        paused={lookup.isPending || discarding}
         height={220}
         manualPlaceholder="e.g. ESP32-0007"
         parseManual={(t) => {
@@ -82,17 +84,17 @@ export default function CartScreen() {
       {flash ? <Banner tone={flash.tone} title={flash.text} /> : null}
 
       <Text variant="heading">Items ({count})</Text>
-      {count === 0 ? <Text variant="muted">Scan labelled items or add small items from the catalog.</Text> : null}
+      {count === 0 ? <Text variant="muted">Scan labelled items or add small items from the catalog</Text> : null}
 
       {cart.items.map((item) => (
         <Card key={item.id} style={{ paddingVertical: space.md }}>
           <Row style={{ justifyContent: 'space-between' }}>
-            <View style={{ flex: 1 }}>
+            <View style={{ flex: 1, gap: space.xs }}>
               <Text>{item.typeName}</Text>
-              <Text variant="small">{item.assetTag}</Text>
+              <Tag code={item.assetTag} />
             </View>
-            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.assetTag}`} onPress={() => cart.removeItem(item.id)} hitSlop={8}>
-              <Text style={{ color: c.danger, fontWeight: '600' }}>Remove</Text>
+            <Pressable accessibilityRole="button" accessibilityLabel={`Remove ${item.assetTag}`} onPress={() => cart.removeItem(item.id)} style={{ minHeight: 48, justifyContent: 'center' }}>
+              <Text style={{ color: c.danger, fontWeight: '500' }}>Remove</Text>
             </Pressable>
           </Row>
         </Card>
@@ -105,7 +107,7 @@ export default function CartScreen() {
               <Text>{b.name}</Text>
               <Text variant="small">Small item · {b.availableQty} in stock</Text>
             </View>
-            <Stepper
+            <Stepper item={b.name}
               value={b.qty}
               max={b.availableQty}
               onChange={(q) => cart.setBulkQty({ id: b.itemTypeId, name: b.name, availableQty: b.availableQty }, q)}
@@ -114,9 +116,17 @@ export default function CartScreen() {
         </Card>
       ))}
 
-      <Button title="+ Add small items" variant="secondary" onPress={() => router.push('/counter/small-items')} />
-      <Button title={`Continue (${count})`} onPress={() => router.push('/counter/confirm')} disabled={count === 0} />
-      <Button title="Cancel checkout" variant="ghost" onPress={cancel} />
+      <Button title="Add small items" icon="add" variant="secondary" onPress={() => router.push('/counter/small-items')} />
+      <Button title={`Continue (${count})`} onPress={() => router.push('/counter/confirm')} disabled={count === 0 || lookup.isPending || discarding} />
+      {discarding ? (
+        <Banner tone="warning" title="Discard this checkout and all its items?">
+          <Button title="Keep cart" variant="secondary" onPress={() => setDiscarding(false)} />
+          <Button title="Discard cart" variant="danger" onPress={cancel} />
+        </Banner>
+      ) : (
+        <Button title="Cancel checkout" variant="ghost" disabled={lookup.isPending}
+          onPress={() => count ? setDiscarding(true) : cancel()} />
+      )}
     </Screen>
   );
 }

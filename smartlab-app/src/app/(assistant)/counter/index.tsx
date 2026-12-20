@@ -1,51 +1,57 @@
+import { useState } from 'react';
+import { ActionRow } from '@/components/Brand';
+import { OverdueRow } from '@/components/OverdueRow';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
-import { Pressable, View } from 'react-native';
+import { View } from 'react-native';
 
 import { api } from '@/api';
-import { Banner, Button, Card, Screen, Text } from '@/components/ui';
+import { Banner, Button, Screen, Text } from '@/components/ui';
 import { cartLineCount, useCart } from '@/features/checkout/cart-store';
 import { qk } from '@/lib/query';
 import { space } from '@/theme';
 
-function Action({ title, subtitle, onPress }: { title: string; subtitle: string; onPress: () => void }) {
-  return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
-      <Card>
-        <Text variant="heading">{title}</Text>
-        <Text variant="muted">{subtitle}</Text>
-      </Card>
-    </Pressable>
-  );
-}
-
 export default function CounterHome() {
+  const [discarding, setDiscarding] = useState(false);
   const cart = useCart();
   const overdue = useQuery({ queryKey: qk.loans(true), queryFn: () => api.listLoans({ overdueOnly: true }) });
   const unfinished = cart.student && cartLineCount(cart) > 0;
 
   return (
     <Screen scroll>
+      <OverdueRow count={overdue.data?.length} failed={!!overdue.error}
+        onPress={() => router.navigate({ pathname: '/loans', params: { filter: 'overdue' } })} />
+      <Text variant="heading">Equipment lending</Text>
       {unfinished ? (
         <Banner tone="warning" title={`Unfinished checkout for ${cart.student!.fullName}`}>
+          {discarding && <Text>Remove all items from this checkout?</Text>}
           <View style={{ flexDirection: 'row', gap: space.sm, marginTop: space.xs }}>
-            <Button title="Continue" onPress={() => router.push('/counter/cart')} style={{ flex: 1 }} />
-            <Button title="Discard" variant="secondary" onPress={cart.reset} style={{ flex: 1 }} />
+            <Button title={discarding ? 'Keep cart' : 'Continue'}
+              onPress={() => discarding ? setDiscarding(false) : router.push('/counter/cart')} style={{ flex: 1 }} />
+            <Button title={discarding ? 'Discard cart' : 'Discard'} variant={discarding ? 'danger' : 'secondary'}
+              onPress={() => {
+                if (discarding) cart.reset();
+                setDiscarding(!discarding);
+              }} style={{ flex: 1 }} />
           </View>
         </Banner>
       ) : null}
 
-      <Action title="Checkout" subtitle="Scan the student's ID card, then the items" onPress={() => router.push('/counter/checkout')} />
-      <Action title="Return" subtitle="Scan the student's ID card, then the returned items" onPress={() => router.push('/counter/return')} />
-      <Action title="Register student" subtitle="Link a new AAU ID card to a student and email" onPress={() => router.push('/counter/register')} />
+      {!unfinished && <ActionRow primary icon="scan-outline"
+        title="Checkout"
+        subtitle="Scan a student ID and issue equipment"
+        onPress={() => router.push('/counter/checkout')}
+      />}
+      <ActionRow icon="return-down-back-outline" title="Return" subtitle="Check equipment back in" onPress={() => router.push('/counter/return')} />
+      <Text variant="heading">Students and projects</Text>
+      <ActionRow icon="person-add-outline"
+        title="Register student"
+        subtitle="Link an AAU ID to a student account"
+        onPress={() => router.push('/counter/register')}
+      />
 
-      {overdue.data && overdue.data.length > 0 ? (
-        <Pressable onPress={() => router.navigate('/loans')}>
-          <Banner tone="danger" title={`${overdue.data.length} overdue loan${overdue.data.length === 1 ? '' : 's'}`}>
-            <Text variant="small">Tap to see who has them.</Text>
-          </Banner>
-        </Pressable>
-      ) : null}
+      <ActionRow icon="documents-outline" title="Review requests" subtitle="Check teams and equipment lists"
+        onPress={() => router.navigate('/reviews')} />
     </Screen>
   );
 }

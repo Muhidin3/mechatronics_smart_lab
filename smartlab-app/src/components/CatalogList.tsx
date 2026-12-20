@@ -1,3 +1,5 @@
+import { searchTerms } from '@/lib/search';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -5,14 +7,23 @@ import { FlatList, Pressable, RefreshControl, ScrollView, View } from 'react-nat
 
 import { api, ItemType } from '@/api';
 import { QueryStatus } from '@/components/QueryStatus';
-import { Badge, Card, EmptyState, Loading, Row, Screen, Text, TextField } from '@/components/ui';
+import { Button, Card, Chip, EmptyState, Loading, Row, Screen, Text, TextField } from '@/components/ui';
 import { qk } from '@/lib/query';
-import { radius, space, useColors } from '@/theme';
+import { space, useColors } from '@/theme';
 
-export function availabilityBadge(t: ItemType) {
-  if (t.availableQty === 0) return <Badge label="None available" tone="danger" />;
+function Availability({ type: t }: { type: ItemType }) {
+  const c = useColors();
+  const none = t.availableQty === 0;
   const low = t.tracked ? t.availableQty <= 1 : t.availableQty < Math.max(5, t.totalQty * 0.1);
-  return <Badge label={`${t.availableQty} available`} tone={low ? 'warning' : 'success'} />;
+  const color = none ? c.danger : low ? c.warning : undefined;
+  return (
+    <View style={{ alignItems: 'flex-end', gap: space.xs }}>
+      <Text style={[{ fontWeight: '500', fontVariant: ['tabular-nums'] }, color ? { color } : null]}>
+        {t.availableQty} of {t.totalQty}
+      </Text>
+      <Text variant="small" style={color ? { color } : null}>{none ? 'none left' : low ? 'low stock' : 'available'}</Text>
+    </View>
+  );
 }
 
 /**
@@ -22,6 +33,7 @@ export function availabilityBadge(t: ItemType) {
 export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/availability/[id]' }) {
   const c = useColors();
   const [search, setSearch] = useState('');
+  const [inStock, setInStock] = useState(false);
   const [category, setCategory] = useState<string | undefined>();
 
   // Fetch everything once and filter on the phone: the lab catalog is small.
@@ -32,41 +44,41 @@ export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/avai
     [types.data],
   );
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
+    const matches = searchTerms(search);
     return (types.data ?? []).filter(
-      (t) => (!q || t.name.toLowerCase().includes(q)) && (!category || t.category === category),
+      (t) => matches(t.name, t.category) && (!inStock || t.availableQty > 0) && (!category || t.category === category),
     );
-  }, [types.data, search, category]);
-
-  const chip = (label: string, value: string | undefined) => {
-    const selected = category === value;
-    return (
-      <Pressable
-        key={label}
-        onPress={() => setCategory(value)}
-        accessibilityRole="button"
-        accessibilityState={{ selected }}
-        style={{
-          paddingHorizontal: space.md,
-          paddingVertical: space.xs + 2,
-          borderRadius: radius.lg,
-          borderWidth: 1,
-          borderColor: selected ? c.primary : c.border,
-          backgroundColor: selected ? c.primary : c.surface,
-        }}>
-        <Text style={{ color: selected ? c.primaryText : c.text, fontWeight: '600' }}>{label}</Text>
-      </Pressable>
-    );
-  };
+  }, [types.data, search, category, inStock]);
 
   return (
     <Screen padded={false}>
       <View style={{ padding: space.lg, paddingBottom: space.sm, gap: space.sm }}>
-        <TextField label="Search" placeholder="Arduino, sensor, LED…" value={search} onChangeText={setSearch} autoCorrect={false} />
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
-          {chip('All', undefined)}
-          {categories.map((cat) => chip(cat, cat))}
+        <TextField
+          search
+          label="Find equipment"
+          placeholder="Name or category"
+          value={search}
+          onChangeText={setSearch}
+          autoCorrect={false}
+        />
+        <ScrollView keyboardShouldPersistTaps="handled" horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: space.sm }}>
+          <Chip label="All" selected={!category} onPress={() => setCategory(undefined)} />
+          {categories.map((cat) => (
+            <Chip key={cat} label={cat} selected={category === cat} onPress={() => setCategory(cat)} />
+          ))}
         </ScrollView>
+        {types.data && (
+          <Row style={{ justifyContent: 'space-between', flexWrap: 'wrap' }}>
+            <Text variant="small" accessibilityLiveRegion="polite">
+              {shown.length} of {types.data.length} types
+            </Text>
+            <Pressable accessibilityRole="checkbox" accessibilityState={{ checked: inStock }}
+              onPress={() => setInStock(!inStock)} style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+              <Ionicons name={inStock ? 'checkbox' : 'square-outline'} size={20} color={inStock ? c.primary : c.textMuted} />
+              <Text style={{ fontWeight: '500' }}>In stock only</Text>
+            </Pressable>
+          </Row>
+        )}
         <QueryStatus query={types} />
       </View>
       {types.isPending && !types.error ? (
@@ -77,23 +89,36 @@ export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/avai
           keyExtractor={(t) => t.id}
           contentContainerStyle={{ padding: space.lg, paddingTop: space.sm, gap: space.sm }}
           keyboardShouldPersistTaps="handled"
-          refreshControl={<RefreshControl refreshing={types.isRefetching} onRefresh={() => void types.refetch()} />}
-          ListEmptyComponent={<EmptyState title="Nothing matches" hint="Try another search or category." />}
+          refreshControl={
+            <RefreshControl refreshing={types.isRefetching} onRefresh={() => void types.refetch()} />
+          }
+          ListEmptyComponent={types.data.length ? (
+            <Card>
+              <EmptyState title="No matching equipment" hint="Try another name or remove filters" />
+              <Button title="Reset search and filters" variant="secondary" onPress={() => {
+                setSearch('');
+                setCategory(undefined);
+                setInStock(false);
+              }} />
+            </Card>
+          ) : <EmptyState title="No equipment listed yet" />}
           renderItem={({ item: t }) => (
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`${t.name}, ${t.availableQty} available`}
               onPress={() => router.push({ pathname: detailPath, params: { id: t.id } })}
-              style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}>
+              style={({ pressed }) => ({ opacity: pressed ? 0.8 : 1 })}
+            >
               <Card style={{ paddingVertical: space.md }}>
                 <Row style={{ justifyContent: 'space-between' }}>
-                  <View style={{ flex: 1 }}>
-                    <Text>{t.name}</Text>
+                  <View style={{ flex: 1, gap: space.xs }}>
+                    <Text style={{ fontWeight: '500' }}>{t.name}</Text>
                     <Text variant="small">
-                      {t.category} · {t.totalQty} total{t.tracked ? '' : ' · lent by quantity'}
+                      {t.category}{t.tracked ? '' : ' · lent by quantity'}
                     </Text>
                   </View>
-                  {availabilityBadge(t)}
+                  <Availability type={t} />
+                  <Ionicons name="chevron-forward" color={c.textMuted} size={20} />
                 </Row>
               </Card>
             </Pressable>
@@ -101,9 +126,7 @@ export function CatalogList({ detailPath }: { detailPath: '/items/[id]' | '/avai
         />
       ) : (
         <View style={{ padding: space.lg }}>
-          <Text variant="muted" style={{ textAlign: 'center' }} onPress={() => void types.refetch()}>
-            Tap to try again
-          </Text>
+          <Button title="Try again" variant="secondary" onPress={() => void types.refetch()} />
         </View>
       )}
     </Screen>

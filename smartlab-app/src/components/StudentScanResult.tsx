@@ -1,7 +1,7 @@
 import { router } from 'expo-router';
 
 import { LoanCard } from '@/components/LoanCard';
-import { Banner, Button, Text } from '@/components/ui';
+import { Banner, Button, Tag, Text } from '@/components/ui';
 import { StudentScanState } from '@/features/counter/use-student-scan';
 
 /** Messages shown under the scanner for the non-happy outcomes of an ID scan. */
@@ -14,7 +14,7 @@ export function StudentScanResult({ state, blockedAction }: { state: StudentScan
     case 'not-registered':
       return (
         <Banner tone="warning" title="Student not registered">
-          <Text variant="small">ID code: {state.fileNumber}</Text>
+          <Tag code={state.fileNumber} />
           <Button
             title="Register this student"
             onPress={() => router.push({ pathname: '/counter/register', params: { fileNumber: state.fileNumber } })}
@@ -26,7 +26,7 @@ export function StudentScanResult({ state, blockedAction }: { state: StudentScan
       return (
         <>
           <Banner tone="danger" title={`Blocked: ${state.lookup.student.fullName} has unreturned items`}>
-            <Text variant="small">They must return everything before borrowing again.</Text>
+            <Text variant="small">They must return everything before borrowing again</Text>
             <Button title="Start a return instead" variant="secondary" onPress={() => router.replace('/counter/return')} />
           </Banner>
           <LoanCard loan={state.lookup.openLoan} />

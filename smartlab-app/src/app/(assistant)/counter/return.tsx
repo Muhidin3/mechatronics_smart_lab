@@ -1,12 +1,13 @@
 import { useMutation } from '@tanstack/react-query';
 import { randomUUID } from 'expo-crypto';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, View } from 'react-native';
 
 import { api, errorMessage, Loan, outstandingQty } from '@/api';
 import { StudentScanResult } from '@/components/StudentScanResult';
-import { Badge, Banner, Button, Card, Row, Screen, Stepper, Text, TextField } from '@/components/ui';
+import { Banner, Button, Card, Row, Screen, Stepper, Tag, Text, TextField } from '@/components/ui';
 import { useStudentScan } from '@/features/counter/use-student-scan';
 import { draftSummary, initDraft, markScanned, ReturnDraft, toReturnInput } from '@/features/return/return-draft';
 import { dueRelative } from '@/lib/dates';
@@ -33,7 +34,7 @@ export default function ReturnScreen() {
       <Screen scroll>
         <ScannerView screen="return-student" hint="Scan the student's AAU ID card" onScan={scan.onScan} paused={scan.pending} manualPlaceholder="e.g. UGR/1234/15" />
         {nothingOut && scan.state.status === 'found' ? (
-          <Banner tone="info" title={`${scan.state.lookup.student.fullName} has nothing to return.`} />
+          <Banner tone="info" title={`${scan.state.lookup.student.fullName} has nothing to return`} />
         ) : (
           <StudentScanResult state={scan.state} />
         )}
@@ -98,9 +99,10 @@ function ReturnChecklist({
       <Card>
         <Text variant="small">Returning for</Text>
         <Text variant="heading">{loan.student.fullName}</Text>
-        <Text variant="muted">
-          {loan.student.fileNumber} · {dueRelative(loan.dueAt)}
-        </Text>
+        <Row style={{ flexWrap: 'wrap' }}>
+          <Tag code={loan.student.fileNumber} />
+          <Text variant="small">{dueRelative(loan.dueAt)}</Text>
+        </Row>
       </Card>
 
       {hasTracked ? (
@@ -127,20 +129,21 @@ function ReturnChecklist({
           return (
             <Card key={line.id} style={{ borderColor: ticked ? c.success : c.border }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, gap: space.xs }}>
                   <Text>{line.name}</Text>
-                  <Text variant="small">{line.assetTag ?? `${left} outstanding`}</Text>
+                  {line.assetTag ? <Tag code={line.assetTag} /> : <Text variant="small">{left} outstanding</Text>}
                 </View>
                 {line.itemId ? (
                   <Pressable
                     accessibilityRole="checkbox"
                     accessibilityState={{ checked: ticked }}
                     onPress={() => update(line.id, { qty: ticked ? 0 : 1 })}
-                    hitSlop={8}>
-                    {ticked ? <Badge label="Returned ✓" tone="success" /> : <Badge label="Tap if label unreadable" tone="info" />}
+                    style={{ minHeight: 48, flexDirection: 'row', alignItems: 'center', gap: space.sm }}>
+                    <Ionicons name={ticked ? 'checkbox' : 'square-outline'} size={20} color={ticked ? c.success : c.textMuted} />
+                    <Text variant="small" style={ticked && { color: c.success }}>{ticked ? 'Returned' : 'Label unreadable'}</Text>
                   </Pressable>
                 ) : (
-                  <Stepper value={d.qty} max={left} onChange={(q) => update(line.id, { qty: q })} />
+                  <Stepper item={line.name} value={d.qty} max={left} onChange={(q) => update(line.id, { qty: q })} />
                 )}
               </Row>
               {ticked ? (
@@ -152,18 +155,20 @@ function ReturnChecklist({
                       <Pressable
                         key={cond}
                         accessibilityRole="radio"
-                        accessibilityState={{ selected }}
+                        accessibilityState={{ checked: selected }}
                         onPress={() => update(line.id, { condition: cond })}
                         style={{
                           flex: 1,
                           alignItems: 'center',
+                          minHeight: 48,
+                          justifyContent: 'center',
                           paddingVertical: space.sm,
                           borderRadius: radius.md,
                           borderWidth: 1,
                           borderColor: selected ? tone : c.border,
                           backgroundColor: selected ? tone : 'transparent',
                         }}>
-                        <Text style={{ color: selected ? '#fff' : c.text, fontWeight: '600' }}>
+                        <Text style={{ color: selected ? c.onStatus : c.text, fontWeight: '500' }}>
                           {cond === 'GOOD' ? 'Good' : 'Damaged'}
                         </Text>
                       </Pressable>
@@ -186,7 +191,7 @@ function ReturnChecklist({
 
       {stillOut > 0 && returning > 0 ? (
         <Banner tone="warning" title={`${stillOut} item${stillOut === 1 ? '' : 's'} will still be out`}>
-          <Text variant="small">The student stays blocked until everything is back.</Text>
+          <Text variant="small">The student stays blocked until everything is back</Text>
         </Banner>
       ) : null}
       {submit.error ? <Banner tone="danger" title={errorMessage(submit.error)} /> : null}

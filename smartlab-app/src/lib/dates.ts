@@ -27,8 +27,8 @@ export function duePresets(now = new Date()): DuePreset[] {
 
 export function formatDue(iso: string | Date, now = new Date()): string {
   const d = typeof iso === 'string' ? new Date(iso) : iso;
-  if (isSameDay(d, now)) return `Today ${format(d, 'HH:mm')}`;
-  if (isSameDay(d, addDays(now, 1))) return `Tomorrow ${format(d, 'HH:mm')}`;
+  if (isSameDay(d, now)) return `${format(d, 'HH:mm')} today`;
+  if (isSameDay(d, addDays(now, 1))) return `${format(d, 'HH:mm')} tomorrow`;
   return format(d, 'EEE d MMM, HH:mm');
 }
 

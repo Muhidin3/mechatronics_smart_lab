@@ -1,3 +1,4 @@
+import { searchTerms } from '@/lib/search';
 import { useQuery } from '@tanstack/react-query';
 import { router } from 'expo-router';
 import { useMemo, useState } from 'react';
@@ -19,8 +20,8 @@ export default function SmallItemsPicker() {
   // Same cached catalog as the Items tab; filtered on the phone so typing does not reload the list.
   const types = useQuery({ queryKey: qk.itemTypes(), queryFn: () => api.listItemTypes({}) });
   const shown = useMemo(() => {
-    const q = search.trim().toLowerCase();
-    const small = (types.data ?? []).filter((t) => !t.tracked && (!q || t.name.toLowerCase().includes(q)));
+    const matches = searchTerms(search);
+    const small = (types.data ?? []).filter((t) => !t.tracked && matches(t.name, t.category));
     return sortByRecent(small, recent);
   }, [types.data, search, recent]);
 
@@ -29,7 +30,7 @@ export default function SmallItemsPicker() {
   return (
     <Screen padded={false}>
       <View style={{ padding: space.lg, paddingBottom: 0 }}>
-        <TextField label="Search" placeholder="LED, jumper, resistor…" value={search} onChangeText={setSearch} autoCorrect={false} />
+        <TextField search label="Search" placeholder="LED, jumper, resistor…" value={search} onChangeText={setSearch} autoCorrect={false} />
       </View>
       {types.isPending && !types.error ? (
         <Loading />
@@ -48,14 +49,14 @@ export default function SmallItemsPicker() {
           renderItem={({ item: t }) => (
             <Card style={{ paddingVertical: space.md }}>
               <Row style={{ justifyContent: 'space-between' }}>
-                <View style={{ flex: 1, gap: 2 }}>
+                <View style={{ flex: 1, gap: space.xs }}>
                   <Text>{t.name}</Text>
                   {recent.includes(t.id) ? <Badge label="Recent" tone="info" /> : null}
                   <Text variant="small">
                     {t.availableQty} in stock · {t.category}
                   </Text>
                 </View>
-                <Stepper value={qtyOf(t.id)} max={t.availableQty} onChange={(q) => setBulkQty(t, q)} />
+                <Stepper item={t.name} value={qtyOf(t.id)} max={t.availableQty} onChange={(q) => setBulkQty(t, q)} />
               </Row>
             </Card>
           )}
