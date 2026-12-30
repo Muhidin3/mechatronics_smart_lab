@@ -103,6 +103,8 @@ describe('app smoke test', () => {
     fireEvent.press(button('Sign in'));
     await screen.findByText('Register student', {}, wait);
     await screen.findByText('1 overdue loan', {}, wait);
+    await screen.findByText('No pending requests', {}, wait);
+    expect(screen.getByText('6')).toBeTruthy();
 
     // Blocked student
     fireEvent.press(screen.getByText('Checkout'));
@@ -158,6 +160,9 @@ describe('app smoke test', () => {
     fireEvent.press(button('Next student'));
     await waitFor(() => expect(screen.queryByText('Next student')).toBeNull(), wait);
     await screen.findByText('Register student', {}, wait);
+
+    await screen.findByText('No overdue loans', {}, wait);
+    expect(screen.getByText('4')).toBeTruthy();
 
     // Item detail shows who holds what
     await go('/items');

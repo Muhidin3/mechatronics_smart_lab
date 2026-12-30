@@ -121,7 +121,7 @@ export default function RegisterStudent() {
       {register.error ? (
         <Banner tone="danger" title={errorMessage(register.error)}>
           {isApiError(register.error, 'STUDENT_ALREADY_REGISTERED') ? (
-            <Button title="Back to counter" variant="secondary" onPress={() => router.dismissTo('/counter')} />
+            <Button title="Back to dashboard" variant="secondary" onPress={() => router.dismissTo('/counter')} />
           ) : null}
         </Banner>
       ) : null}

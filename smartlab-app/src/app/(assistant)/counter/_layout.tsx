@@ -3,7 +3,7 @@ import { Stack } from 'expo-router';
 export default function CounterStack() {
   return (
     <Stack>
-      <Stack.Screen name="index" options={{ title: 'Counter' }} />
+      <Stack.Screen name="index" options={{ title: 'Dashboard' }} />
       <Stack.Screen name="checkout" options={{ title: 'Checkout · scan ID' }} />
       <Stack.Screen name="cart" options={{ title: 'Checkout · items' }} />
       <Stack.Screen name="small-items" options={{ title: 'Add small items', presentation: 'modal' }} />
