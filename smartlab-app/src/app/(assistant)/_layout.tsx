@@ -1,22 +1,14 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
-import { useColors } from '@/theme';
+import { useTabBarStyle } from '@/theme/use-tab-bar-style';
 
 /** The dashboard is the root of the counter workflow. */
 export const unstable_settings = { initialRouteName: 'counter' };
 
 export default function AssistantTabs() {
-  const c = useColors();
+  const tabBarStyle = useTabBarStyle();
   return (
-    <NativeTabs
-      labelVisibilityMode="labeled"
-      disableTransparentOnScrollEdge
-      backgroundColor={c.surface}
-      indicatorColor={c.surfaceAlt}
-      tintColor={c.primary}
-      iconColor={{ default: c.textMuted, selected: c.primary }}
-      labelStyle={{ default: { color: c.textMuted }, selected: { color: c.primary } }}
-    >
+    <NativeTabs {...tabBarStyle}>
       <NativeTabs.Trigger name="counter">
         <NativeTabs.Trigger.Label>Home</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="house.fill" md="home" />

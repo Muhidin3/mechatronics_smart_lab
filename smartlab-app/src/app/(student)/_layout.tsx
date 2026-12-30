@@ -1,14 +1,14 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
-import { useColors } from '@/theme';
+import { useTabBarStyle } from '@/theme/use-tab-bar-style';
 
 /** Open on My items after sign-in. */
 export const unstable_settings = { initialRouteName: 'my-items' };
 
 export default function StudentTabs() {
-  const c = useColors();
+  const tabBarStyle = useTabBarStyle();
   return (
-    <NativeTabs tintColor={c.primary} backgroundColor={c.surface} labelStyle={{ selected: { color: c.primary } }}>
+    <NativeTabs {...tabBarStyle}>
       <NativeTabs.Trigger name="my-items">
         <NativeTabs.Trigger.Label>My items</NativeTabs.Trigger.Label>
         <NativeTabs.Trigger.Icon sf="backpack" md="backpack" />
